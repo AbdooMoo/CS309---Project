@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import './AdminProfile.css';
 
 const INITIAL_PROFILE = {
@@ -15,6 +15,14 @@ const INITIAL_PROFILE = {
   accessScope: 'Full System Access (Course Sessions, Attendance Logs, System Audit)',
   profilePicture: ''
 };
+
+function getInitials(name) {
+  if (!name || typeof name !== 'string') return 'A';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'A';
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+}
 
 export default function AdminProfile() {
   const [profile, setProfile] = useState(INITIAL_PROFILE);
@@ -45,33 +53,53 @@ export default function AdminProfile() {
     confirm: false
   });
 
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => {
+      setToast(null);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   const validatePersonalForm = () => {
     const errs = {};
-    if (!personalForm.fullName || !personalForm.fullName.trim()) {
+    const trimmedName = (personalForm.fullName || '').trim();
+    const trimmedEmail = (personalForm.email || '').trim();
+    const trimmedPhone = (personalForm.phone || '').trim();
+    const trimmedDept = (personalForm.department || '').trim();
+    const trimmedJob = (personalForm.jobTitle || '').trim();
+
+    if (!trimmedName) {
       errs.fullName = 'Full name is required.';
-    } else if (personalForm.fullName.trim().length < 3) {
+    } else if (trimmedName.length < 3) {
       errs.fullName = 'Full name must be at least 3 characters.';
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!personalForm.email || !personalForm.email.trim()) {
+    if (!trimmedEmail) {
       errs.email = 'Email address is required.';
-    } else if (!emailRegex.test(personalForm.email.trim())) {
-      errs.email = 'Please enter a valid email format.';
+    } else if (!emailRegex.test(trimmedEmail)) {
+      errs.email = 'Please enter a valid email format (e.g. user@university.edu).';
     }
 
-    if (!personalForm.phone || !personalForm.phone.trim()) {
+    const phoneRegex = /^\+?[0-9\s\-()]{8,20}$/;
+    const phoneDigits = trimmedPhone.replace(/\D/g, '');
+    if (!trimmedPhone) {
       errs.phone = 'Phone number is required.';
-    } else if (personalForm.phone.trim().length < 8) {
-      errs.phone = 'Please enter a valid phone number.';
+    } else if (!phoneRegex.test(trimmedPhone) || phoneDigits.length < 8) {
+      errs.phone = 'Please enter a valid international phone number (e.g. +20 100 234 5678).';
     }
 
-    if (!personalForm.department || !personalForm.department.trim()) {
+    if (!trimmedDept) {
       errs.department = 'Department is required.';
+    } else if (trimmedDept.length < 2) {
+      errs.department = 'Department must be at least 2 characters.';
     }
 
-    if (!personalForm.jobTitle || !personalForm.jobTitle.trim()) {
+    if (!trimmedJob) {
       errs.jobTitle = 'Job title is required.';
+    } else if (trimmedJob.length < 2) {
+      errs.jobTitle = 'Job title must be at least 2 characters.';
     }
 
     setErrors(errs);
@@ -143,13 +171,18 @@ export default function AdminProfile() {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setToast({ type: 'error', message: 'Please select an image file (PNG, JPG, or WEBP).' });
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    const hasValidExtension = /\.(png|jpe?g|webp)$/i.test(file.name || '');
+
+    if (!allowedTypes.includes(file.type.toLowerCase()) && !hasValidExtension) {
+      setToast({ type: 'error', message: 'Invalid file format. Please upload a PNG, JPG, or WEBP image.' });
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      setToast({ type: 'error', message: 'Image size exceeds the maximum limit of 5MB.' });
+      setToast({ type: 'error', message: 'Image size exceeds the 5MB maximum limit. Please choose a smaller file.' });
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
@@ -157,6 +190,10 @@ export default function AdminProfile() {
     reader.onload = () => {
       setPreviewImage(reader.result);
       setPreviewFileName(file.name);
+    };
+    reader.onerror = () => {
+      setToast({ type: 'error', message: 'An error occurred while loading the image. Please try again.' });
+      if (fileInputRef.current) fileInputRef.current.value = '';
     };
     reader.readAsDataURL(file);
   };
@@ -212,6 +249,12 @@ export default function AdminProfile() {
       pErrs.newPassword = 'New password is required.';
     } else if (passwordForm.newPassword.length < 6) {
       pErrs.newPassword = 'New password must be at least 6 characters.';
+    } else if (!/[A-Z]/.test(passwordForm.newPassword)) {
+      pErrs.newPassword = 'New password must contain at least one uppercase letter.';
+    } else if (!/[0-9]/.test(passwordForm.newPassword)) {
+      pErrs.newPassword = 'New password must contain at least one number.';
+    } else if (!/[^A-Za-z0-9]/.test(passwordForm.newPassword)) {
+      pErrs.newPassword = 'New password must contain at least one special character.';
     } else if (passwordForm.currentPassword && passwordForm.newPassword === passwordForm.currentPassword) {
       pErrs.newPassword = 'New password must be different from current password.';
     }
@@ -275,7 +318,11 @@ export default function AdminProfile() {
 
       <main className="admin-container">
         {toast && (
-          <div className={`toast-banner toast-banner-${toast.type}`}>
+          <div
+            className={`toast-banner toast-banner-${toast.type}`}
+            role="status"
+            aria-live="polite"
+          >
             <div className="toast-content">
               {toast.type === 'success' && (
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -302,6 +349,7 @@ export default function AdminProfile() {
               type="button"
               className="toast-close-btn"
               onClick={() => setToast(null)}
+              aria-label="Dismiss notification"
             >
               &times;
             </button>
@@ -316,7 +364,7 @@ export default function AdminProfile() {
                   <img src={profile.profilePicture} alt={profile.fullName} className="profile-avatar-img" />
                 ) : (
                   <div className="profile-avatar-fallback">
-                    <span>TM</span>
+                    <span>{getInitials(profile.fullName)}</span>
                   </div>
                 )}
               </div>
@@ -324,6 +372,7 @@ export default function AdminProfile() {
                 type="button"
                 className="avatar-upload-btn"
                 title="Upload Profile Picture"
+                aria-label="Upload profile picture"
                 onClick={handleTriggerUpload}
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -335,7 +384,7 @@ export default function AdminProfile() {
                 type="file"
                 ref={fileInputRef}
                 className="file-input-hidden"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp"
                 onChange={handleImageSelect}
               />
             </div>
@@ -471,8 +520,10 @@ export default function AdminProfile() {
                       className={`form-input ${errors.fullName ? 'form-input-error' : ''}`}
                       value={personalForm.fullName}
                       onChange={handlePersonalChange}
+                      aria-invalid={!!errors.fullName}
+                      aria-describedby={errors.fullName ? 'fullName-error' : undefined}
                     />
-                    {errors.fullName && <span className="form-error-msg">{errors.fullName}</span>}
+                    {errors.fullName && <span id="fullName-error" className="form-error-msg">{errors.fullName}</span>}
                   </div>
 
                   <div className="input-field-group">
@@ -486,8 +537,10 @@ export default function AdminProfile() {
                       className={`form-input ${errors.email ? 'form-input-error' : ''}`}
                       value={personalForm.email}
                       onChange={handlePersonalChange}
+                      aria-invalid={!!errors.email}
+                      aria-describedby={errors.email ? 'email-error' : undefined}
                     />
-                    {errors.email && <span className="form-error-msg">{errors.email}</span>}
+                    {errors.email && <span id="email-error" className="form-error-msg">{errors.email}</span>}
                   </div>
 
                   <div className="input-field-group">
@@ -501,8 +554,10 @@ export default function AdminProfile() {
                       className={`form-input ${errors.phone ? 'form-input-error' : ''}`}
                       value={personalForm.phone}
                       onChange={handlePersonalChange}
+                      aria-invalid={!!errors.phone}
+                      aria-describedby={errors.phone ? 'phone-error' : undefined}
                     />
-                    {errors.phone && <span className="form-error-msg">{errors.phone}</span>}
+                    {errors.phone && <span id="phone-error" className="form-error-msg">{errors.phone}</span>}
                   </div>
 
                   <div className="input-field-group">
@@ -516,8 +571,10 @@ export default function AdminProfile() {
                       className={`form-input ${errors.department ? 'form-input-error' : ''}`}
                       value={personalForm.department}
                       onChange={handlePersonalChange}
+                      aria-invalid={!!errors.department}
+                      aria-describedby={errors.department ? 'department-error' : undefined}
                     />
-                    {errors.department && <span className="form-error-msg">{errors.department}</span>}
+                    {errors.department && <span id="department-error" className="form-error-msg">{errors.department}</span>}
                   </div>
 
                   <div className="input-field-group info-field-full">
@@ -531,8 +588,10 @@ export default function AdminProfile() {
                       className={`form-input ${errors.jobTitle ? 'form-input-error' : ''}`}
                       value={personalForm.jobTitle}
                       onChange={handlePersonalChange}
+                      aria-invalid={!!errors.jobTitle}
+                      aria-describedby={errors.jobTitle ? 'jobTitle-error' : undefined}
                     />
-                    {errors.jobTitle && <span className="form-error-msg">{errors.jobTitle}</span>}
+                    {errors.jobTitle && <span id="jobTitle-error" className="form-error-msg">{errors.jobTitle}</span>}
                   </div>
                 </div>
 
@@ -662,7 +721,7 @@ export default function AdminProfile() {
                 <line x1="12" y1="16" x2="12" y2="12" />
                 <line x1="12" y1="8" x2="12.01" y2="8" />
               </svg>
-              <span>Passwords must be at least 6 characters. For university administrator security, use a combination of uppercase letters, numbers, and symbols.</span>
+              <span>Passwords must be at least 6 characters and contain at least one uppercase letter, one number, and one special character.</span>
             </div>
 
             <form onSubmit={handleSavePassword} noValidate>
@@ -680,12 +739,14 @@ export default function AdminProfile() {
                       placeholder="Enter current password"
                       value={passwordForm.currentPassword}
                       onChange={handlePasswordChange}
+                      aria-invalid={!!passwordErrors.currentPassword}
+                      aria-describedby={passwordErrors.currentPassword ? 'currentPassword-error' : undefined}
                     />
                     <button
                       type="button"
                       className="password-toggle-btn"
                       onClick={() => togglePasswordVisibility('current')}
-                      aria-label="Toggle password visibility"
+                      aria-label={showPasswords.current ? 'Hide current password' : 'Show current password'}
                     >
                       {showPasswords.current ? (
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -701,7 +762,7 @@ export default function AdminProfile() {
                     </button>
                   </div>
                   {passwordErrors.currentPassword && (
-                    <span className="form-error-msg">{passwordErrors.currentPassword}</span>
+                    <span id="currentPassword-error" className="form-error-msg">{passwordErrors.currentPassword}</span>
                   )}
                 </div>
 
@@ -718,12 +779,14 @@ export default function AdminProfile() {
                       placeholder="Enter new password (min. 6 characters)"
                       value={passwordForm.newPassword}
                       onChange={handlePasswordChange}
+                      aria-invalid={!!passwordErrors.newPassword}
+                      aria-describedby={passwordErrors.newPassword ? 'newPassword-error' : undefined}
                     />
                     <button
                       type="button"
                       className="password-toggle-btn"
                       onClick={() => togglePasswordVisibility('new')}
-                      aria-label="Toggle password visibility"
+                      aria-label={showPasswords.new ? 'Hide new password' : 'Show new password'}
                     >
                       {showPasswords.new ? (
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -739,7 +802,7 @@ export default function AdminProfile() {
                     </button>
                   </div>
                   {passwordErrors.newPassword && (
-                    <span className="form-error-msg">{passwordErrors.newPassword}</span>
+                    <span id="newPassword-error" className="form-error-msg">{passwordErrors.newPassword}</span>
                   )}
                 </div>
 
@@ -756,12 +819,14 @@ export default function AdminProfile() {
                       placeholder="Confirm new password"
                       value={passwordForm.confirmPassword}
                       onChange={handlePasswordChange}
+                      aria-invalid={!!passwordErrors.confirmPassword}
+                      aria-describedby={passwordErrors.confirmPassword ? 'confirmPassword-error' : undefined}
                     />
                     <button
                       type="button"
                       className="password-toggle-btn"
                       onClick={() => togglePasswordVisibility('confirm')}
-                      aria-label="Toggle password visibility"
+                      aria-label={showPasswords.confirm ? 'Hide confirmation password' : 'Show confirmation password'}
                     >
                       {showPasswords.confirm ? (
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -777,7 +842,7 @@ export default function AdminProfile() {
                     </button>
                   </div>
                   {passwordErrors.confirmPassword && (
-                    <span className="form-error-msg">{passwordErrors.confirmPassword}</span>
+                    <span id="confirmPassword-error" className="form-error-msg">{passwordErrors.confirmPassword}</span>
                   )}
                 </div>
               </div>
