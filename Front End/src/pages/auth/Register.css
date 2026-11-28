@@ -1,4 +1,4 @@
-:root {
+.unitrack-register-wrapper {
   --wine-primary: #581825;
   --wine-dark: #3f101a;
   --wine-hover: #6e1f2f;
@@ -13,9 +13,6 @@
   --input-bg: #ffffff;
   --error-color: #dc2626;
   --error-bg: #fef2f2;
-}
-
-.unitrack-register-wrapper {
   position: relative;
   min-height: 100vh;
   width: 100%;
@@ -290,6 +287,26 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.unitrack-register-wrapper .feedback-alert.error {
+  background-color: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.verify-code-input {
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  text-align: center;
+  padding: 0 0.85rem;
+}
+
+.verify-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 0.25rem;
 }
 
 .register-form {
