@@ -5,7 +5,7 @@ import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import Profile from './pages/profile/Profile';
 import InstructorDashboard from './pages/dashboards/instructor/InstructorDashboard';
-import AdminProfile from './pages/admin/AdminProfile';
+import AdminDashboard from './pages/admin/AdminDashboard';
 import { useAuth, getHomePathForRole } from './context/AuthContext';
 import { ArrowLeft, ArrowRight, BookOpen } from 'lucide-react';
 import './App.css';
@@ -182,7 +182,7 @@ export default function App() {
           path="/admin/*"
           element={
             <ProtectedRoute allowedRoles={['admin']}>
-              <AdminProfile onLogout={handleLogout} />
+              <AdminDashboard onLogout={handleLogout} />
             </ProtectedRoute>
           }
         />
@@ -190,7 +190,7 @@ export default function App() {
           path="/admin-profile/*"
           element={
             <ProtectedRoute allowedRoles={['admin']}>
-              <AdminProfile onLogout={handleLogout} />
+              <AdminDashboard onLogout={handleLogout} defaultSection="profile" />
             </ProtectedRoute>
           }
         />
@@ -198,7 +198,7 @@ export default function App() {
           path="/admin-dashboard/*"
           element={
             <ProtectedRoute allowedRoles={['admin']}>
-              <AdminProfile onLogout={handleLogout} />
+              <AdminDashboard onLogout={handleLogout} />
             </ProtectedRoute>
           }
         />
