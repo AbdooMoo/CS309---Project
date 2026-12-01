@@ -618,7 +618,7 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
         title="Confirm Your Changes"
         description={
           pendingProfileUpdate
-            ? `Are you sure you want to save the updated information for ${pendingProfileUpdate.fullName}?`
+            ? `Save the updated information for ${pendingProfileUpdate.fullName}?`
             : ''
         }
         confirmLabel="Confirm & Save"

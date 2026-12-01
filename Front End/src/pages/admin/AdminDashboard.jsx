@@ -212,8 +212,8 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
 
       <ConfirmationModal
         open={showLogoutConfirm}
-        title="Are you sure you want to sign out?"
-        description="You will be signed out of your Admin account and redirected to the login page."
+        title="Sign Out"
+        description="Are you sure you want to sign out?"
         confirmLabel="Sign Out"
         cancelLabel="Cancel"
         variant="logout"

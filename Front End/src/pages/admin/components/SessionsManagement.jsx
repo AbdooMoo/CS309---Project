@@ -711,7 +711,7 @@ export default function SessionsManagement({
         title="Confirm Your Changes"
         description={
           pendingUpdate
-            ? `Are you sure you want to save the updated information for ${pendingUpdate.label}?`
+            ? `Save the updated information for ${pendingUpdate.label}?`
             : ''
         }
         confirmLabel="Confirm & Save"
