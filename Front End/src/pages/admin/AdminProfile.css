@@ -434,24 +434,6 @@
   margin-top: 2px;
 }
 
-.admin-profile-view .security-notice-box {
-  background-color: var(--admin-info-bg);
-  border: 1px solid var(--admin-info-border);
-  border-radius: var(--admin-radius-sm);
-  padding: 0.85rem 1rem;
-  font-size: 0.8125rem;
-  color: var(--admin-info);
-  display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
-  line-height: 1.45;
-}
-
-.admin-profile-view .security-notice-box svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
 .admin-profile-view .card-actions-bar {
   display: flex;
   align-items: center;

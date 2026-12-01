@@ -223,18 +223,13 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
         if (onProfileUpdated) onProfileUpdated(updated);
         setProfile((prev) => ({ ...prev, profilePicture: updated.profilePicture || selectedImage }));
         notify('success', 'Profile picture updated and saved.');
-      } catch {
-        setProfile((prev) => ({ ...prev, profilePicture: selectedImage }));
-        notify(
-          'info',
-          'Preview applied for this session only. Permanent server storage could not be completed due to backend payload size limits or server unavailability.'
-        );
+      } catch (error) {
+        notify('error', error?.message || 'Failed to save profile picture.');
       } finally {
         setSavingImage(false);
       }
     } else {
       setProfile((prev) => ({ ...prev, profilePicture: selectedImage }));
-      notify('info', 'Profile picture preview applied for current session.');
       setSavingImage(false);
     }
 

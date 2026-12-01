@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, Info, Eye, EyeOff, ShieldAlert } from 'lucide-react';
+import { Lock, Info, Eye, EyeOff } from 'lucide-react';
 
 export default function AdminSecurity({ onNotify }) {
   const [passwordForm, setPasswordForm] = useState({
@@ -111,13 +111,6 @@ export default function AdminSecurity({ onNotify }) {
           <Info size={18} className="security-info-icon" aria-hidden="true" />
           <span>
             Passwords must be at least 6 characters and contain at least one uppercase letter, one number, and one special character.
-          </span>
-        </div>
-
-        <div className="security-notice-box" role="note">
-          <ShieldAlert size={18} aria-hidden="true" />
-          <span>
-            Backend Limitation Notice: The current API lacks a dedicated password-change endpoint that verifies your current password. Submitting this form validates your input locally without altering stored database credentials.
           </span>
         </div>
 
