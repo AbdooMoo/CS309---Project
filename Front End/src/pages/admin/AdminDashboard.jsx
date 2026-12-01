@@ -5,10 +5,11 @@ import { usersApi, coursesApi, sessionsApi, attendanceApi } from '../../services
 import AdminLayout from './AdminLayout';
 import AdminProfile from './AdminProfile';
 import AdminSecurity from './components/AdminSecurity';
-import AdminCrudManager from './AdminCrudManager';
 import OverviewDashboard from './components/OverviewDashboard';
 import UserManagement from './components/UserManagement';
 import CourseManagement from './components/CourseManagement';
+import SessionsManagement from './components/SessionsManagement';
+import AttendanceManagement from './components/AttendanceManagement';
 import './AdminLayout.css';
 
 const PAGE_METADATA = {
@@ -177,11 +178,29 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
         />
         <Route
           path="sessions"
-          element={<AdminCrudManager onNotify={notify} initialTab="sessions" />}
+          element={
+            <SessionsManagement
+              sessions={sessions}
+              setSessions={setSessions}
+              courses={courses}
+              records={records}
+              loading={loading}
+              onNotify={notify}
+            />
+          }
         />
         <Route
           path="attendance"
-          element={<AdminCrudManager onNotify={notify} initialTab="attendance" />}
+          element={
+            <AttendanceManagement
+              records={records}
+              setRecords={setRecords}
+              sessions={sessions}
+              courses={courses}
+              loading={loading}
+              onNotify={notify}
+            />
+          }
         />
         <Route
           path="profile"
