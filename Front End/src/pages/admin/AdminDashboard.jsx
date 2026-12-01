@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { usersApi, coursesApi, sessionsApi, attendanceApi } from '../../services/api';
 import AdminLayout from './AdminLayout';
 import AdminProfile from './AdminProfile';
+import AdminSecurity from './components/AdminSecurity';
 import AdminCrudManager from './AdminCrudManager';
 import OverviewDashboard from './components/OverviewDashboard';
 import './AdminLayout.css';
@@ -98,6 +99,13 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
     loadAllData();
   }, [loadAllData]);
 
+  const handleProfileUpdated = useCallback((updatedUser) => {
+    if (!updatedUser?._id) return;
+    setUsers((prev) =>
+      prev.map((item) => (item._id === updatedUser._id ? updatedUser : item))
+    );
+  }, []);
+
   const executeLogout = () => {
     if (onLogout) {
       onLogout();
@@ -126,7 +134,7 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
           index
           element={
             defaultSection === 'profile' ? (
-              <AdminProfile onLogout={executeLogout} embedded />
+              <AdminProfile onNotify={notify} onProfileUpdated={handleProfileUpdated} />
             ) : (
               <OverviewDashboard
                 adminUser={user}
@@ -159,11 +167,11 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
         />
         <Route
           path="profile"
-          element={<AdminProfile onLogout={executeLogout} embedded />}
+          element={<AdminProfile onNotify={notify} onProfileUpdated={handleProfileUpdated} />}
         />
         <Route
           path="security"
-          element={<AdminProfile onLogout={executeLogout} embedded />}
+          element={<AdminSecurity onNotify={notify} />}
         />
         <Route path="*" element={<Navigate to="" replace />} />
       </Routes>
