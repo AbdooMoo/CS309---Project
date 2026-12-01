@@ -83,7 +83,6 @@ const NAV_ITEMS = [
   { key: 'scan-qr', label: 'Scan QR Code' },
   { key: 'notifications', label: 'Notifications' },
   { key: 'reviews', label: 'Reviews' },
-  { key: 'cart', label: 'My Cart' },
   { key: 'my-profile', label: 'My Profile' },
   { key: 'settings', label: 'Settings' },
 ];
@@ -96,7 +95,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const [liveCheckedIn, setLiveCheckedIn] = useState(false);
   const [scanStatus, setScanStatus] = useState('idle');
   const [filterCourse, setFilterCourse] = useState('all');
-  const [cartCourses, setCartCourses] = useState([]);
+  const [courseSearch, setCourseSearch] = useState('');
   const [userRating, setUserRating] = useState(0);
   const [userComment, setUserComment] = useState('');
   const [reviews, setReviews] = useState(REVIEWS_DATA);
@@ -152,12 +151,6 @@ export default function Profile({ onNavigateHome, onLogout }) {
     }, 2000);
   };
 
-  const toggleCart = (code) => {
-    setCartCourses((prev) =>
-      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
-    );
-  };
-
   const submitReview = () => {
     if (!userRating || !userComment.trim()) return;
     setReviews((prev) => [
@@ -193,7 +186,19 @@ export default function Profile({ onNavigateHome, onLogout }) {
     ? ATTENDANCE_HISTORY
     : ATTENDANCE_HISTORY.filter((r) => r.course.includes(filterCourse));
 
-  const cartItems = coursesList.filter((c) => cartCourses.includes(c.code));
+  const normalizedCourseSearch = courseSearch.trim().toLowerCase();
+  const filteredDashboardCourses = normalizedCourseSearch
+    ? coursesList.filter(
+        (c) =>
+          c.name.toLowerCase().includes(normalizedCourseSearch) ||
+          c.code.toLowerCase().includes(normalizedCourseSearch)
+      )
+    : coursesList;
+  const filteredDashboardActivity = normalizedCourseSearch
+    ? ATTENDANCE_HISTORY.filter((item) =>
+        item.course.toLowerCase().includes(normalizedCourseSearch)
+      )
+    : ATTENDANCE_HISTORY.slice(0, 5);
 
   return (
     <div className={`sd-root${sidebarCollapsed ? ' sd-sidebar-collapsed' : ''}`}>
@@ -239,9 +244,6 @@ export default function Profile({ onNavigateHome, onLogout }) {
               {!sidebarCollapsed && <span className="sd-nav-label">{item.label}</span>}
               {item.key === 'notifications' && unreadCount > 0 && !sidebarCollapsed && (
                 <span className="sd-nav-badge">{unreadCount}</span>
-              )}
-              {item.key === 'cart' && cartCourses.length > 0 && !sidebarCollapsed && (
-                <span className="sd-nav-badge sd-nav-badge-gold">{cartCourses.length}</span>
               )}
             </button>
           ))}
@@ -352,6 +354,34 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 </div>
               </div>
 
+              <div className="sd-search-bar-card">
+                <div className="sd-search-field-wrap">
+                  <label htmlFor="dashboardCourseSearch" className="sd-search-label">Search Courses</label>
+                  <div className="sd-search-input-row">
+                    <input
+                      id="dashboardCourseSearch"
+                      type="text"
+                      className="sd-search-input"
+                      placeholder="Search by course name or code (e.g. Web Development, CS309)..."
+                      value={courseSearch}
+                      onChange={(e) => setCourseSearch(e.target.value)}
+                    />
+                    {courseSearch && (
+                      <button
+                        type="button"
+                        className="sd-search-clear-btn"
+                        onClick={() => setCourseSearch('')}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <span className="sd-search-result-count">
+                  {filteredDashboardCourses.length} of {coursesList.length} courses
+                </span>
+              </div>
+
               <div className="sd-dashboard-grid">
                 <div className="sd-dash-block">
                   <div className="sd-block-header">
@@ -359,18 +389,22 @@ export default function Profile({ onNavigateHome, onLogout }) {
                     <button type="button" className="sd-block-link" onClick={() => setActiveView('attendance')}>View All</button>
                   </div>
                   <div className="sd-recent-list">
-                    {ATTENDANCE_HISTORY.slice(0, 5).map((item, i) => (
-                      <div key={i} className="sd-recent-row">
-                        <div className="sd-recent-left">
-                          <span className={`sd-status-dot ${item.status === 'Present' ? 'dot-present' : 'dot-absent'}`}></span>
-                          <div className="sd-recent-info">
-                            <span className="sd-recent-course">{item.course}</span>
-                            <span className="sd-recent-meta">{item.date} &bull; {item.session}</span>
+                    {filteredDashboardActivity.length === 0 ? (
+                      <p className="sd-search-empty-note">No attendance activity matches "{courseSearch}".</p>
+                    ) : (
+                      filteredDashboardActivity.map((item, i) => (
+                        <div key={i} className="sd-recent-row">
+                          <div className="sd-recent-left">
+                            <span className={`sd-status-dot ${item.status === 'Present' ? 'dot-present' : 'dot-absent'}`}></span>
+                            <div className="sd-recent-info">
+                              <span className="sd-recent-course">{item.course}</span>
+                              <span className="sd-recent-meta">{item.date} &bull; {item.session}</span>
+                            </div>
                           </div>
+                          <span className={`sd-recent-pill ${item.status === 'Present' ? 'pill-present' : 'pill-absent'}`}>{item.status}</span>
                         </div>
-                        <span className={`sd-recent-pill ${item.status === 'Present' ? 'pill-present' : 'pill-absent'}`}>{item.status}</span>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
                 </div>
 
@@ -380,20 +414,24 @@ export default function Profile({ onNavigateHome, onLogout }) {
                     <button type="button" className="sd-block-link" onClick={() => setActiveView('courses')}>View All</button>
                   </div>
                   <div className="sd-mini-courses">
-                    {coursesList.map((c) => (
-                      <div key={c.code} className="sd-mini-course-row">
-                        <div className="sd-mini-course-info">
-                          <span className="sd-mini-code">{c.code}</span>
-                          <span className="sd-mini-name">{c.name}</span>
-                        </div>
-                        <div className="sd-mini-bar-wrap">
-                          <div className="sd-mini-bar">
-                            <div className="sd-mini-fill" style={{ width: `${c.attendance}%` }}></div>
+                    {filteredDashboardCourses.length === 0 ? (
+                      <p className="sd-search-empty-note">No courses match "{courseSearch}".</p>
+                    ) : (
+                      filteredDashboardCourses.map((c) => (
+                        <div key={c.code} className="sd-mini-course-row">
+                          <div className="sd-mini-course-info">
+                            <span className="sd-mini-code">{c.code}</span>
+                            <span className="sd-mini-name">{c.name}</span>
                           </div>
-                          <span className="sd-mini-pct">{c.attendance}%</span>
+                          <div className="sd-mini-bar-wrap">
+                            <div className="sd-mini-bar">
+                              <div className="sd-mini-fill" style={{ width: `${c.attendance}%` }}></div>
+                            </div>
+                            <span className="sd-mini-pct">{c.attendance}%</span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
@@ -557,13 +595,6 @@ export default function Profile({ onNavigateHome, onLogout }) {
                     <div className="sd-course-actions">
                       <button type="button" className="sd-course-detail-btn" onClick={() => setActiveView('attendance')}>
                         View Details
-                      </button>
-                      <button
-                        type="button"
-                        className={`sd-cart-toggle-btn ${cartCourses.includes(course.code) ? 'in-cart' : ''}`}
-                        onClick={() => toggleCart(course.code)}
-                      >
-                        {cartCourses.includes(course.code) ? 'Remove from Cart' : 'Add to Cart'}
                       </button>
                     </div>
                   </article>
@@ -830,77 +861,6 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   </div>
                 ))}
               </div>
-            </div>
-          )}
-
-          {activeView === 'cart' && (
-            <div className="sd-view">
-              <div className="sd-view-header">
-                <h2 className="sd-view-title">My Cart</h2>
-                <span className="sd-view-count">{cartCourses.length} Courses Selected</span>
-              </div>
-
-              {cartCourses.length === 0 ? (
-                <div className="sd-cart-empty">
-                  <svg viewBox="0 0 24 24" width="52" height="52" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" />
-                    <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
-                  </svg>
-                  <p className="sd-cart-empty-text">Your cart is empty. Add courses from My Courses to build a combined attendance report.</p>
-                  <button type="button" className="sd-cart-empty-btn" onClick={() => setActiveView('courses')}>
-                    Browse My Courses
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="sd-cart-list">
-                    {cartItems.map((c) => (
-                      <div key={c.code} className="sd-cart-item">
-                        <div className="sd-cart-item-info">
-                          <span className="sd-cart-code">{c.code}</span>
-                          <span className="sd-cart-name">{c.name}</span>
-                          <span className="sd-cart-instructor">{c.instructor}</span>
-                        </div>
-                        <div className="sd-cart-item-stats">
-                          <span className="sd-cart-att">{c.attendance}% Attendance</span>
-                          <span className="sd-cart-lectures">{c.attended}/{c.totalLectures} Lectures</span>
-                        </div>
-                        <button type="button" className="sd-cart-remove-btn" onClick={() => toggleCart(c.code)}>
-                          Remove
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="sd-cart-report-box">
-                    <h3 className="sd-cart-report-title">Combined Attendance Report</h3>
-                    <p className="sd-cart-report-desc">
-                      Summary for {cartCourses.length} selected course{cartCourses.length !== 1 ? 's' : ''}:
-                    </p>
-                    <div className="sd-cart-summary-grid">
-                      <div className="sd-cart-summary-item">
-                        <span className="sd-cart-sum-label">Total Lectures</span>
-                        <span className="sd-cart-sum-val">{cartItems.reduce((s, c) => s + c.totalLectures, 0)}</span>
-                      </div>
-                      <div className="sd-cart-summary-item">
-                        <span className="sd-cart-sum-label">Total Attended</span>
-                        <span className="sd-cart-sum-val">{cartItems.reduce((s, c) => s + c.attended, 0)}</span>
-                      </div>
-                      <div className="sd-cart-summary-item">
-                        <span className="sd-cart-sum-label">Combined Rate</span>
-                        <span className="sd-cart-sum-val">
-                          {cartItems.length > 0
-                            ? Math.round((cartItems.reduce((s, c) => s + c.attended, 0) / cartItems.reduce((s, c) => s + c.totalLectures, 0)) * 100)
-                            : 0}%
-                        </span>
-                      </div>
-                    </div>
-                    <button type="button" className="sd-generate-report-btn">
-                      Generate Combined Report
-                    </button>
-                  </div>
-                </>
-              )}
             </div>
           )}
 
