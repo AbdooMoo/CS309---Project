@@ -51,8 +51,10 @@
   color: #ffffff;
   display: flex;
   flex-direction: column;
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  bottom: 0;
   height: 100vh;
   overflow-y: auto;
   overflow-x: hidden;
@@ -227,6 +229,8 @@
 }
 
 .admin-sidebar-footer {
+  margin-top: auto;
+  flex-shrink: 0;
   padding: 1rem 1.25rem;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
@@ -244,10 +248,17 @@
 .admin-main-wrapper {
   flex: 1;
   min-width: 0;
-  max-width: 100%;
+  margin-left: 264px;
+  width: calc(100% - 264px);
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
+  transition: margin-left 0.22s ease, width 0.22s ease;
+}
+
+.admin-shell.is-sidebar-collapsed .admin-main-wrapper {
+  margin-left: 76px;
+  width: calc(100% - 76px);
 }
 
 .admin-topbar {
@@ -1747,6 +1758,12 @@
 }
 
 @media (max-width: 960px) {
+  .admin-main-wrapper,
+  .admin-shell.is-sidebar-collapsed .admin-main-wrapper {
+    margin-left: 0;
+    width: 100%;
+  }
+
   .admin-sidebar {
     position: fixed;
     left: 0;
@@ -1860,6 +1877,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .admin-sidebar,
+  .admin-main-wrapper,
   .admin-shell .btn,
   .admin-nav-link,
   .admin-spin,
