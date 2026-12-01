@@ -7,6 +7,7 @@ import AdminProfile from './AdminProfile';
 import AdminSecurity from './components/AdminSecurity';
 import AdminCrudManager from './AdminCrudManager';
 import OverviewDashboard from './components/OverviewDashboard';
+import UserManagement from './components/UserManagement';
 import './AdminLayout.css';
 
 const PAGE_METADATA = {
@@ -151,7 +152,15 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
         />
         <Route
           path="users"
-          element={<AdminCrudManager onNotify={notify} initialTab="users" />}
+          element={
+            <UserManagement
+              users={users}
+              setUsers={setUsers}
+              courses={courses}
+              loading={loading}
+              onNotify={notify}
+            />
+          }
         />
         <Route
           path="courses"
