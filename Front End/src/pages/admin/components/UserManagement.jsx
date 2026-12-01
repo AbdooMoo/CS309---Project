@@ -234,9 +234,6 @@ export default function UserManagement({
             </div>
             <div>
               <h2 className="admin-card-title">System Management &bull; Users</h2>
-              <p className="admin-card-subtitle">
-                Manage students, instructors, and administrator accounts across UniTrack
-              </p>
             </div>
           </div>
           <button

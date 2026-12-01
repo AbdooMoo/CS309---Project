@@ -16,23 +16,18 @@ import './AdminLayout.css';
 const PAGE_METADATA = {
   overview: {
     title: 'Admin Overview',
-    subtitle: 'System insights, recent database records, and quick management tools',
   },
   users: {
     title: 'User Management',
-    subtitle: 'Manage students, instructors, and administrator accounts',
   },
   courses: {
     title: 'Course Management',
-    subtitle: 'Organize academic courses, instructors, and schedules',
   },
   sessions: {
     title: 'Sessions Management',
-    subtitle: 'Monitor attendance class sessions, schedules, and QR tokens',
   },
   attendance: {
     title: 'Attendance Records',
-    subtitle: 'Review and manage student attendance logs and verification status',
   },
   profile: {
     title: 'My Profile',

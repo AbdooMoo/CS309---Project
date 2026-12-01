@@ -217,9 +217,6 @@ export default function SessionsManagement({
             </div>
             <div>
               <h2 className="admin-card-title">System Management &bull; Sessions</h2>
-              <p className="admin-card-subtitle">
-                Manage class attendance sessions, QR tokens, and live status ({sessions.length} total)
-              </p>
             </div>
           </div>
           <button

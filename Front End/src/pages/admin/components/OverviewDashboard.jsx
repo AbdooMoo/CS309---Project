@@ -180,9 +180,6 @@ export default function OverviewDashboard({
               {adminEmail && <span className="admin-welcome-email">{adminEmail}</span>}
             </div>
             <h2 className="admin-welcome-title">Welcome Back, {adminName}!</h2>
-            <p className="admin-welcome-desc">
-              Monitor live attendance metrics, manage faculty and student accounts, organize course offerings, and oversee class sessions across the Faculty of Science.
-            </p>
           </div>
         </div>
         <div className="admin-welcome-actions">
@@ -328,9 +325,6 @@ export default function OverviewDashboard({
               </div>
               <div>
                 <h3 className="admin-card-title">Attendance Overview</h3>
-                <p className="admin-card-subtitle">
-                  Distribution across {attendanceSummary.total} recorded attendance entries
-                </p>
               </div>
             </div>
           </div>
@@ -372,9 +366,6 @@ export default function OverviewDashboard({
               </div>
               <div>
                 <h3 className="admin-card-title">Recent Database Records</h3>
-                <p className="admin-card-subtitle">
-                  Latest additions and updates from API timestamps
-                </p>
               </div>
             </div>
           </div>

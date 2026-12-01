@@ -185,9 +185,6 @@ export default function CourseManagement({
             </div>
             <div>
               <h2 className="admin-card-title">System Management &bull; Courses</h2>
-              <p className="admin-card-subtitle">
-                Manage academic courses, assigned instructors, and class schedules ({courses.length} total)
-              </p>
             </div>
           </div>
           <button

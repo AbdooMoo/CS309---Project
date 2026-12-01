@@ -183,9 +183,6 @@ export default function AttendanceManagement({
             </div>
             <div>
               <h2 className="admin-card-title">System Management &bull; Attendance Records</h2>
-              <p className="admin-card-subtitle">
-                Manage student attendance check-ins, verification methods, and statuses ({records.length} total)
-              </p>
             </div>
           </div>
           <button
