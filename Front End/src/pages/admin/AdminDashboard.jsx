@@ -5,6 +5,7 @@ import { usersApi, coursesApi, sessionsApi, attendanceApi } from '../../services
 import AdminLayout from './AdminLayout';
 import AdminProfile from './AdminProfile';
 import AdminCrudManager from './AdminCrudManager';
+import OverviewDashboard from './components/OverviewDashboard';
 import './AdminLayout.css';
 
 const PAGE_METADATA = {
@@ -127,17 +128,16 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
             defaultSection === 'profile' ? (
               <AdminProfile onLogout={executeLogout} embedded />
             ) : (
-              <div className="admin-card">
-                <div className="admin-card-header">
-                  <div>
-                    <h2 className="admin-card-title">Welcome Back, {user?.fullName || 'Administrator'}!</h2>
-                    <p className="admin-card-subtitle">
-                      System Overview &bull; {users.length} users, {courses.length} courses, {sessions.length} sessions, {records.length} attendance records
-                    </p>
-                  </div>
-                </div>
-                {apiError && <p className="admin-card-subtitle">{apiError}</p>}
-              </div>
+              <OverviewDashboard
+                adminUser={user}
+                users={users}
+                courses={courses}
+                sessions={sessions}
+                records={records}
+                loading={loading}
+                apiError={apiError}
+                onRetry={loadAllData}
+              />
             )
           }
         />
