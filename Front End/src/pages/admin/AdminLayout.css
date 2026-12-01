@@ -1389,6 +1389,18 @@
   vertical-align: middle;
 }
 
+.admin-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.admin-cell-sub {
+  font-size: 0.75rem;
+  color: var(--admin-text-muted);
+}
+
 .admin-code-pill {
   display: inline-block;
   font-family: monospace;

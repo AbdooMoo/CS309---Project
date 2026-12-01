@@ -1,0 +1,564 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  BookOpen,
+  Search,
+  X,
+  Plus,
+  Eye,
+  Edit3,
+  Trash2,
+  CalendarClock,
+} from 'lucide-react';
+import { coursesApi } from '../../../services/api';
+import { formatDate, matchesSearch, normalizeText } from '../utils/adminHelpers';
+
+const EMPTY_COURSE = {
+  code: '',
+  name: '',
+  department: 'Computer Science',
+  instructorName: '',
+  instructorEmail: '',
+  schedule: '',
+};
+
+export default function CourseManagement({
+  courses,
+  setCourses,
+  sessions,
+  loading,
+  onNotify,
+}) {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [courseForm, setCourseForm] = useState(EMPTY_COURSE);
+  const [submitting, setSubmitting] = useState(false);
+  const [selectedCourse, setSelectedCourse] = useState(null);
+
+  useEffect(() => {
+    const state = location.state;
+    if (!state) return;
+
+    if (state.openCreate) {
+      setEditingId(null);
+      setCourseForm(EMPTY_COURSE);
+      setShowForm(true);
+    }
+
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
+
+  const departments = useMemo(() => {
+    const set = new Set();
+    courses.forEach((c) => {
+      if (c.department && c.department.trim()) {
+        set.add(c.department.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [courses]);
+
+  const filteredCourses = useMemo(() => {
+    return courses.filter((c) => {
+      const deptMatch =
+        departmentFilter === 'all' ||
+        normalizeText(c.department) === normalizeText(departmentFilter);
+      if (!deptMatch) return false;
+      return matchesSearch(
+        [c.code, c.name, c.department, c.instructorName, c.instructorEmail],
+        searchQuery
+      );
+    });
+  }, [courses, departmentFilter, searchQuery]);
+
+  const courseSessions = useMemo(() => {
+    if (!selectedCourse) return [];
+    const targetCode = normalizeText(selectedCourse.code);
+    return sessions.filter((s) => normalizeText(s.courseCode) === targetCode);
+  }, [selectedCourse, sessions]);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setShowForm(false);
+    setCourseForm(EMPTY_COURSE);
+  };
+
+  const handleOpenCreate = () => {
+    setEditingId(null);
+    setCourseForm(EMPTY_COURSE);
+    setShowForm(true);
+  };
+
+  const handleOpenEdit = (c) => {
+    setEditingId(c._id);
+    setCourseForm({
+      code: c.code || '',
+      name: c.name || '',
+      department: c.department || '',
+      instructorName: c.instructorName || '',
+      instructorEmail: c.instructorEmail || '',
+      schedule: c.schedule || '',
+    });
+    setShowForm(true);
+  };
+
+  const handleSaveCourse = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      if (editingId) {
+        const updated = await coursesApi.update(editingId, courseForm);
+        setCourses((prev) =>
+          prev.map((item) => (item._id === editingId ? updated : item))
+        );
+        if (selectedCourse && selectedCourse._id === editingId) {
+          setSelectedCourse(updated);
+        }
+        onNotify('success', `Updated course ${updated.code}.`);
+      } else {
+        const created = await coursesApi.create(courseForm);
+        setCourses((prev) => [created, ...prev]);
+        onNotify('success', `Created course ${created.code}.`);
+      }
+      resetForm();
+    } catch (error) {
+      onNotify('error', error.message || 'Failed to save course.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteCourse = async (id, code) => {
+    try {
+      await coursesApi.remove(id);
+      setCourses((prev) => prev.filter((item) => item._id !== id));
+      if (selectedCourse && selectedCourse._id === id) {
+        setSelectedCourse(null);
+      }
+      onNotify('success', `Deleted course ${code}.`);
+    } catch (error) {
+      onNotify('error', error.message || 'Failed to delete course.');
+    }
+  };
+
+  return (
+    <div className="admin-section-stack">
+      <section className="admin-card">
+        <div className="admin-card-header">
+          <div className="admin-card-title-group">
+            <div className="admin-card-icon">
+              <BookOpen size={18} aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="admin-card-title">System Management &bull; Courses</h2>
+              <p className="admin-card-subtitle">
+                Manage academic courses, assigned instructors, and class schedules ({courses.length} total)
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleOpenCreate}
+          >
+            <Plus size={15} aria-hidden="true" />
+            <span>Add Course</span>
+          </button>
+        </div>
+
+        <div className="admin-controls-bar">
+          <div className="admin-search-box">
+            <Search size={16} className="admin-search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              className="admin-search-input"
+              placeholder="Search code, course name, department, or instructor..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search courses"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="admin-search-clear"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+
+          <div className="admin-filters-group">
+            <select
+              className="admin-filter-control"
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+              aria-label="Filter courses by department"
+            >
+              <option value="all">All Departments</option>
+              {departments.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
+
+            {(searchQuery || departmentFilter !== 'all') && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setSearchQuery('');
+                  setDepartmentFilter('all');
+                }}
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+        </div>
+
+        {showForm && (
+          <form className="admin-inline-form" onSubmit={handleSaveCourse}>
+            <div className="admin-form-head">
+              <h3>{editingId ? 'Edit Course' : 'Create New Course'}</h3>
+              <button
+                type="button"
+                className="admin-icon-close"
+                onClick={resetForm}
+                aria-label="Close course form"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="admin-form-grid">
+              <div className="admin-form-field">
+                <label htmlFor="course-code">Course Code *</label>
+                <input
+                  id="course-code"
+                  type="text"
+                  placeholder="e.g. CS301"
+                  value={courseForm.code}
+                  onChange={(e) => setCourseForm({ ...courseForm, code: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="admin-form-field">
+                <label htmlFor="course-name">Course Name *</label>
+                <input
+                  id="course-name"
+                  type="text"
+                  placeholder="Course Name"
+                  value={courseForm.name}
+                  onChange={(e) => setCourseForm({ ...courseForm, name: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="admin-form-field">
+                <label htmlFor="course-department">Department</label>
+                <input
+                  id="course-department"
+                  type="text"
+                  placeholder="Department"
+                  value={courseForm.department}
+                  onChange={(e) => setCourseForm({ ...courseForm, department: e.target.value })}
+                />
+              </div>
+              <div className="admin-form-field">
+                <label htmlFor="course-instructorName">Instructor Name</label>
+                <input
+                  id="course-instructorName"
+                  type="text"
+                  placeholder="Instructor Name"
+                  value={courseForm.instructorName}
+                  onChange={(e) =>
+                    setCourseForm({ ...courseForm, instructorName: e.target.value })
+                  }
+                />
+              </div>
+              <div className="admin-form-field">
+                <label htmlFor="course-instructorEmail">Instructor Email</label>
+                <input
+                  id="course-instructorEmail"
+                  type="email"
+                  placeholder="instructor@science.cu.edu.eg"
+                  value={courseForm.instructorEmail}
+                  onChange={(e) =>
+                    setCourseForm({ ...courseForm, instructorEmail: e.target.value })
+                  }
+                />
+              </div>
+              <div className="admin-form-field">
+                <label htmlFor="course-schedule">Schedule</label>
+                <input
+                  id="course-schedule"
+                  type="text"
+                  placeholder="e.g. Sun · 10:00 AM"
+                  value={courseForm.schedule}
+                  onChange={(e) => setCourseForm({ ...courseForm, schedule: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="admin-form-actions">
+              <button
+                type="button"
+                className="btn btn-cancel btn-sm"
+                onClick={resetForm}
+                disabled={submitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={submitting}
+              >
+                {submitting
+                  ? 'Saving...'
+                  : editingId
+                  ? 'Save Changes'
+                  : 'Create Course'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {loading ? (
+          <div className="admin-empty-box">
+            <p>Loading course records...</p>
+          </div>
+        ) : filteredCourses.length === 0 ? (
+          <div className="admin-empty-box">
+            <BookOpen size={24} aria-hidden="true" />
+            <p>
+              {searchQuery || departmentFilter !== 'all'
+                ? 'No courses match your search or department filter.'
+                : 'No courses available.'}
+            </p>
+            {(searchQuery || departmentFilter !== 'all') && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setSearchQuery('');
+                  setDepartmentFilter('all');
+                }}
+              >
+                Reset Filters
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Course Code</th>
+                  <th>Course Name</th>
+                  <th>Department</th>
+                  <th>Instructor</th>
+                  <th>Schedule</th>
+                  <th className="admin-actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredCourses.map((c) => (
+                  <tr key={c._id}>
+                    <td>
+                      <span className="admin-code-pill">{c.code}</span>
+                    </td>
+                    <td>
+                      <span className="admin-cell-truncate" title={c.name}>
+                        <strong>{c.name}</strong>
+                      </span>
+                    </td>
+                    <td>
+                      <span className="admin-cell-truncate" title={c.department || '-'}>
+                        {c.department || '-'}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="admin-cell-stack">
+                        <span className="admin-cell-truncate" title={c.instructorName || '-'}>
+                          {c.instructorName || '-'}
+                        </span>
+                        {c.instructorEmail && (
+                          <small className="admin-cell-sub admin-cell-truncate" title={c.instructorEmail}>
+                            {c.instructorEmail}
+                          </small>
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      <span className="admin-cell-truncate" title={c.schedule || '-'}>
+                        {c.schedule || '-'}
+                      </span>
+                    </td>
+                    <td className="admin-actions-cell">
+                      <div className="admin-row-actions">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm admin-action-btn"
+                          onClick={() => setSelectedCourse(c)}
+                          aria-label={`View details for ${c.code}`}
+                        >
+                          <Eye size={14} aria-hidden="true" />
+                          <span>View</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm admin-action-btn"
+                          onClick={() => handleOpenEdit(c)}
+                          aria-label={`Edit ${c.code}`}
+                        >
+                          <Edit3 size={14} aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger-outline btn-sm admin-action-btn"
+                          onClick={() => handleDeleteCourse(c._id, c.code)}
+                          aria-label={`Delete ${c.code}`}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {selectedCourse && (
+        <div
+          className="admin-modal-backdrop"
+          onMouseDown={() => setSelectedCourse(null)}
+        >
+          <section
+            className="admin-modal-panel admin-modal-wide"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Course details for ${selectedCourse.code}`}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <header className="admin-modal-header">
+              <div>
+                <h2>
+                  {selectedCourse.code} &ndash; {selectedCourse.name}
+                </h2>
+                <p>{selectedCourse.department || 'Department not specified'}</p>
+              </div>
+              <button
+                type="button"
+                className="admin-icon-close"
+                onClick={() => setSelectedCourse(null)}
+                aria-label="Close course details"
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className="admin-modal-body">
+              <div className="admin-detail-grid">
+                <div className="admin-detail-box">
+                  <span>Course Code</span>
+                  <strong>{selectedCourse.code}</strong>
+                </div>
+                <div className="admin-detail-box">
+                  <span>Course Name</span>
+                  <strong>{selectedCourse.name}</strong>
+                </div>
+                <div className="admin-detail-box">
+                  <span>Department</span>
+                  <strong>{selectedCourse.department || 'Not specified'}</strong>
+                </div>
+                <div className="admin-detail-box">
+                  <span>Schedule</span>
+                  <strong>{selectedCourse.schedule || 'Not scheduled'}</strong>
+                </div>
+                <div className="admin-detail-box">
+                  <span>Instructor Name</span>
+                  <strong>{selectedCourse.instructorName || 'Unassigned'}</strong>
+                </div>
+                <div className="admin-detail-box">
+                  <span>Instructor Email</span>
+                  <strong>{selectedCourse.instructorEmail || 'Not available'}</strong>
+                </div>
+                <div className="admin-detail-box">
+                  <span>Reported Enrolled Count</span>
+                  <strong>{selectedCourse.enrolledCount ?? 0}</strong>
+                </div>
+                <div className="admin-detail-box">
+                  <span>Created On</span>
+                  <strong>{formatDate(selectedCourse.createdAt)}</strong>
+                </div>
+              </div>
+
+              <div className="admin-detail-section">
+                <h4>Related Sessions ({courseSessions.length})</h4>
+                {courseSessions.length === 0 ? (
+                  <div className="admin-detail-notice" role="note">
+                    <CalendarClock size={16} aria-hidden="true" />
+                    <span>No attendance sessions recorded for {selectedCourse.code}.</span>
+                  </div>
+                ) : (
+                  <ul className="admin-sublist">
+                    {courseSessions.map((session) => (
+                      <li key={session._id} className="admin-sublist-item">
+                        <div>
+                          <strong>
+                            {session.date} &bull; {session.startTime}
+                          </strong>
+                          <small>
+                            {session.instructorName ? `Instructor: ${session.instructorName}` : 'Session'}
+                            {session.qrToken ? ` · Token: ${session.qrToken}` : ''}
+                          </small>
+                        </div>
+                        <span
+                          className={`admin-badge status-${normalizeText(session.status || 'live')}`}
+                        >
+                          {session.status || 'Live'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+
+            <footer className="admin-modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  const target = selectedCourse;
+                  setSelectedCourse(null);
+                  handleOpenEdit(target);
+                }}
+              >
+                Edit Course
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setSelectedCourse(null)}
+              >
+                Close
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -8,6 +8,7 @@ import AdminSecurity from './components/AdminSecurity';
 import AdminCrudManager from './AdminCrudManager';
 import OverviewDashboard from './components/OverviewDashboard';
 import UserManagement from './components/UserManagement';
+import CourseManagement from './components/CourseManagement';
 import './AdminLayout.css';
 
 const PAGE_METADATA = {
@@ -164,7 +165,15 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
         />
         <Route
           path="courses"
-          element={<AdminCrudManager onNotify={notify} initialTab="courses" />}
+          element={
+            <CourseManagement
+              courses={courses}
+              setCourses={setCourses}
+              sessions={sessions}
+              loading={loading}
+              onNotify={notify}
+            />
+          }
         />
         <Route
           path="sessions"
