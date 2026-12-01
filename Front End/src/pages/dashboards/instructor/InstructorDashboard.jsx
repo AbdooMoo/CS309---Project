@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, CalendarDays, ClipboardCheck, LogOut, Menu, QrCode, Users, X } from 'lucide-react';
+import { BookOpen, CalendarDays, ClipboardCheck, LogOut, Menu, QrCode, User, Users, X } from 'lucide-react';
 import './InstructorDashboard.css';
+import { useAuth } from '../../../context/AuthContext';
 import InstructorCourses from './InstructorCourses';
 import InstructorSessions from './InstructorSessions';
 import InstructorStudents from './InstructorStudents';
 import InstructorRecords from './InstructorRecords';
+import InstructorProfile from './InstructorProfile';
 import LiveQRModal from './modals/LiveQRModal';
 import StudentDetailModal from './modals/StudentDetailModal';
 import NewSessionModal from './modals/NewSessionModal';
@@ -23,6 +25,7 @@ const sections = [
   { id: 'sessions', label: 'Sessions', Icon: CalendarDays },
   { id: 'students', label: 'Students', Icon: Users },
   { id: 'records', label: 'Records', Icon: ClipboardCheck },
+  { id: 'profile', label: 'Profile', Icon: User },
 ];
 
 const headings = {
@@ -30,6 +33,7 @@ const headings = {
   sessions: ['Attendance', 'Class sessions'],
   students: ['Teaching', 'Student directory'],
   records: ['Attendance', 'Attendance records'],
+  profile: ['Faculty', 'My profile'],
 };
 
 function Brand() {
@@ -45,6 +49,7 @@ function Brand() {
 }
 
 export default function InstructorDashboard({ onLogout }) {
+  const { user } = useAuth();
   const [activeSection, setActiveSection] = useState('courses');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [courses, setCourses] = useState(INITIAL_COURSES);
@@ -89,6 +94,12 @@ export default function InstructorDashboard({ onLogout }) {
 
   const [eyebrow, title] = headings[activeSection];
   const liveSession = sessions.find((session) => session.status === 'Live');
+  const initials = (user?.fullName || 'MH')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
 
   return (
     <div className="instructor-page">
@@ -122,6 +133,22 @@ export default function InstructorDashboard({ onLogout }) {
             ))}
           </nav>
           <div className="header-actions instructor-header-actions">
+            <button
+              type="button"
+              className="instructor-header-avatar-btn"
+              aria-label="Open instructor profile"
+              title={user?.fullName || 'Instructor Profile'}
+              onClick={() => {
+                setActiveSection('profile');
+                setMobileMenuOpen(false);
+              }}
+            >
+              {user?.profilePicture ? (
+                <img src={user.profilePicture} alt={user.fullName || 'Instructor'} className="instructor-header-avatar-img" />
+              ) : (
+                <span>{initials || 'IN'}</span>
+              )}
+            </button>
             <button className="button button-primary button-small" type="button" onClick={() => startSession()}>
               New session
             </button>
@@ -184,6 +211,7 @@ export default function InstructorDashboard({ onLogout }) {
             onUpdateRecordStatus={updateRecord}
           />
         )}
+        {activeSection === 'profile' && <InstructorProfile />}
       </main>
 
       {showNewSession && (

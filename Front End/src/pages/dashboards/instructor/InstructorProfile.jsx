@@ -1,11 +1,82 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { Camera, RefreshCw, Upload, X } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
 import { INSTRUCTOR_PROFILE } from './instructorData';
 
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+const ALLOWED_IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+
 export default function InstructorProfile({ onProfileUpdated }) {
-  const [profile, setProfile] = useState(INSTRUCTOR_PROFILE);
+  const { user } = useAuth();
+  const fileInputRef = useRef(null);
+  const [profile, setProfile] = useState({
+    ...INSTRUCTOR_PROFILE,
+    name: user?.fullName || INSTRUCTOR_PROFILE.name,
+    email: user?.email || INSTRUCTOR_PROFILE.email,
+    staffId: user?.universityId || INSTRUCTOR_PROFILE.staffId,
+    department: user?.department || INSTRUCTOR_PROFILE.department,
+    title: user?.jobTitle || INSTRUCTOR_PROFILE.title,
+    phone: user?.phone || INSTRUCTOR_PROFILE.phone,
+  });
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState({ ...profile });
   const [successToast, setSuccessToast] = useState(false);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [uploadError, setUploadError] = useState('');
+  const [uploadSuccess, setUploadSuccess] = useState('');
+
+  const savedPicture = user?.profilePicture || '';
+  const displayedPicture = previewUrl || savedPicture;
+  const initials = (profile.name || 'MH')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
+
+  const handleFileSelect = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    setUploadError('');
+    setUploadSuccess('');
+
+    if (!file) return;
+
+    const hasValidType = ALLOWED_IMAGE_TYPES.includes(file.type.toLowerCase());
+    const hasValidExt = ALLOWED_IMAGE_EXT.test(file.name);
+    if (!hasValidType || !hasValidExt) {
+      setUploadError('Invalid file format. Please select a JPG, JPEG, PNG, or WEBP image.');
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_BYTES) {
+      setUploadError('Image size must be 2 MB or less. Please choose a smaller file.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (loadEvent) => {
+      const result = loadEvent.target?.result;
+      if (typeof result === 'string') {
+        setSelectedFile(file);
+        setPreviewUrl(result);
+      } else {
+        setUploadError('Could not read the selected image file.');
+      }
+    };
+    reader.onerror = () => {
+      setUploadError('Could not read the selected image file.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleCancelPreview = () => {
+    setSelectedFile(null);
+    setPreviewUrl('');
+    setUploadError('');
+  };
 
   const handleChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -69,9 +140,55 @@ export default function InstructorProfile({ onProfileUpdated }) {
           <div className="faculty-id-body">
             <div className="faculty-photo-frame">
               <div className="faculty-avatar-circle">
-                <span>MH</span>
+                {displayedPicture ? (
+                  <img src={displayedPicture} alt={profile.name} className="faculty-avatar-img" />
+                ) : (
+                  <span>{initials || 'IN'}</span>
+                )}
               </div>
-              <span className="verified-faculty-pill">🛡️ ACCREDITED FACULTY</span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                className="sr-only"
+                aria-label="Select instructor profile picture"
+                onChange={handleFileSelect}
+              />
+              <div className="profile-upload-controls">
+                <button
+                  type="button"
+                  className="button button-secondary button-small"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {previewUrl ? <RefreshCw size={14} /> : <Camera size={14} />}
+                  {previewUrl ? 'Replace Image' : 'Upload Image'}
+                </button>
+                {previewUrl && (
+                  <button
+                    type="button"
+                    className="button button-quiet button-small"
+                    onClick={handleCancelPreview}
+                  >
+                    <X size={14} /> Cancel
+                  </button>
+                )}
+              </div>
+              {selectedFile && (
+                <p className="profile-upload-hint">
+                  Preview: {selectedFile.name}
+                </p>
+              )}
+              {uploadError && (
+                <p className="profile-upload-status profile-upload-error" role="alert">
+                  {uploadError}
+                </p>
+              )}
+              {uploadSuccess && (
+                <p className="profile-upload-status profile-upload-success" role="status">
+                  {uploadSuccess}
+                </p>
+              )}
+              <span className="verified-faculty-pill">ACCREDITED FACULTY</span>
             </div>
 
             <div className="faculty-info-column">
