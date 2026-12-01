@@ -10,6 +10,7 @@ import UserManagement from './components/UserManagement';
 import CourseManagement from './components/CourseManagement';
 import SessionsManagement from './components/SessionsManagement';
 import AttendanceManagement from './components/AttendanceManagement';
+import ConfirmationModal from './components/ConfirmationModal';
 import './AdminLayout.css';
 
 const PAGE_METADATA = {
@@ -62,6 +63,7 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState('');
   const [toast, setToast] = useState(null);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const notify = useCallback((type, message) => {
     setToast({ type, message });
@@ -129,7 +131,7 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
       onRefresh={loadAllData}
       toast={toast}
       onDismissToast={() => setToast(null)}
-      onRequestLogout={executeLogout}
+      onRequestLogout={() => setShowLogoutConfirm(true)}
       defaultSection={defaultSection}
     >
       <Routes>
@@ -212,6 +214,20 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
         />
         <Route path="*" element={<Navigate to="" replace />} />
       </Routes>
+
+      <ConfirmationModal
+        open={showLogoutConfirm}
+        title="Are you sure you want to sign out?"
+        description="You will be signed out of your Admin account and redirected to the login page."
+        confirmLabel="Sign Out"
+        cancelLabel="Cancel"
+        variant="logout"
+        onConfirm={() => {
+          setShowLogoutConfirm(false);
+          executeLogout();
+        }}
+        onCancel={() => setShowLogoutConfirm(false)}
+      />
     </AdminLayout>
   );
 }
