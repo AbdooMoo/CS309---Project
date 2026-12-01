@@ -11,6 +11,7 @@ import {
   CalendarClock,
 } from 'lucide-react';
 import { coursesApi } from '../../../services/api';
+import ConfirmationModal from './ConfirmationModal';
 import { formatDate, matchesSearch, normalizeText } from '../utils/adminHelpers';
 
 const EMPTY_COURSE = {
@@ -39,6 +40,8 @@ export default function CourseManagement({
   const [courseForm, setCourseForm] = useState(EMPTY_COURSE);
   const [submitting, setSubmitting] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const state = location.state;
@@ -133,16 +136,21 @@ export default function CourseManagement({
     }
   };
 
-  const handleDeleteCourse = async (id, code) => {
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete || deleting) return;
+    setDeleting(true);
     try {
-      await coursesApi.remove(id);
-      setCourses((prev) => prev.filter((item) => item._id !== id));
-      if (selectedCourse && selectedCourse._id === id) {
+      await coursesApi.remove(pendingDelete.id);
+      setCourses((prev) => prev.filter((item) => item._id !== pendingDelete.id));
+      if (selectedCourse && selectedCourse._id === pendingDelete.id) {
         setSelectedCourse(null);
       }
-      onNotify('success', `Deleted course ${code}.`);
+      onNotify('success', `Deleted course ${pendingDelete.label}.`);
+      setPendingDelete(null);
     } catch (error) {
       onNotify('error', error.message || 'Failed to delete course.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -423,7 +431,12 @@ export default function CourseManagement({
                         <button
                           type="button"
                           className="btn btn-danger-outline btn-sm admin-action-btn"
-                          onClick={() => handleDeleteCourse(c._id, c.code)}
+                          onClick={() =>
+                            setPendingDelete({
+                              id: c._id,
+                              label: c.code ? `${c.code} (${c.name})` : c.name,
+                            })
+                          }
                           aria-label={`Delete ${c.code}`}
                         >
                           <Trash2 size={14} aria-hidden="true" />
@@ -559,6 +572,25 @@ export default function CourseManagement({
           </section>
         </div>
       )}
+
+      <ConfirmationModal
+        open={Boolean(pendingDelete)}
+        title="Are you sure you want to delete this item?"
+        description={
+          pendingDelete
+            ? `You are about to permanently delete ${pendingDelete.label}. This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        loadingLabel="Deleting..."
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!deleting) setPendingDelete(null);
+        }}
+      />
     </div>
   );
 }

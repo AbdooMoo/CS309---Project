@@ -12,6 +12,7 @@ import {
   Info,
 } from 'lucide-react';
 import { usersApi } from '../../../services/api';
+import ConfirmationModal from './ConfirmationModal';
 import {
   getInitials,
   formatRoleLabel,
@@ -57,6 +58,8 @@ export default function UserManagement({
   const [userForm, setUserForm] = useState(EMPTY_USER);
   const [submitting, setSubmitting] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const state = location.state;
@@ -182,16 +185,21 @@ export default function UserManagement({
     }
   };
 
-  const handleDeleteUser = async (id, name) => {
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete || deleting) return;
+    setDeleting(true);
     try {
-      await usersApi.remove(id);
-      setUsers((prev) => prev.filter((item) => item._id !== id));
-      if (selectedUser && selectedUser._id === id) {
+      await usersApi.remove(pendingDelete.id);
+      setUsers((prev) => prev.filter((item) => item._id !== pendingDelete.id));
+      if (selectedUser && selectedUser._id === pendingDelete.id) {
         setSelectedUser(null);
       }
-      onNotify('success', `Deleted user ${name}.`);
+      onNotify('success', `Deleted user ${pendingDelete.label}.`);
+      setPendingDelete(null);
     } catch (error) {
       onNotify('error', error.message || 'Failed to delete user.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -516,7 +524,12 @@ export default function UserManagement({
                         <button
                           type="button"
                           className="btn btn-danger-outline btn-sm admin-action-btn"
-                          onClick={() => handleDeleteUser(u._id, u.fullName)}
+                          onClick={() =>
+                            setPendingDelete({
+                              id: u._id,
+                              label: u.fullName || u.email,
+                            })
+                          }
                           aria-label={`Delete ${u.fullName}`}
                         >
                           <Trash2 size={14} aria-hidden="true" />
@@ -681,6 +694,25 @@ export default function UserManagement({
           </section>
         </div>
       )}
+
+      <ConfirmationModal
+        open={Boolean(pendingDelete)}
+        title="Are you sure you want to delete this item?"
+        description={
+          pendingDelete
+            ? `You are about to permanently delete ${pendingDelete.label}. This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        loadingLabel="Deleting..."
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!deleting) setPendingDelete(null);
+        }}
+      />
     </div>
   );
 }

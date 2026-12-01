@@ -1661,6 +1661,46 @@
   color: var(--admin-text-muted);
 }
 
+.admin-confirm-modal {
+  width: min(100%, 460px);
+}
+
+.admin-confirm-head {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.admin-confirm-icon {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-confirm-icon.tone-danger {
+  background: var(--admin-error-bg);
+  color: var(--admin-error);
+  border: 1px solid var(--admin-error-border);
+}
+
+.admin-confirm-icon.tone-primary,
+.admin-confirm-icon.tone-logout {
+  background: var(--admin-primary-light);
+  color: var(--admin-primary);
+  border: 1px solid #ecc9d2;
+}
+
+.admin-confirm-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--admin-text-main);
+  line-height: 1.55;
+}
+
 .admin-stat-card:focus-visible,
 .admin-quick-action-btn:focus-visible,
 .admin-filter-tab:focus-visible,

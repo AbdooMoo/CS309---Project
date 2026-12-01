@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
 } from 'lucide-react';
 import { sessionsApi } from '../../../services/api';
+import ConfirmationModal from './ConfirmationModal';
 import { formatDateTime, matchesSearch, normalizeText } from '../utils/adminHelpers';
 
 const EMPTY_SESSION = {
@@ -41,6 +42,8 @@ export default function SessionsManagement({
   const [sessionForm, setSessionForm] = useState(EMPTY_SESSION);
   const [submitting, setSubmitting] = useState(false);
   const [selectedSession, setSelectedSession] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const courseOptions = useMemo(() => {
     const set = new Set();
@@ -165,16 +168,21 @@ export default function SessionsManagement({
     }
   };
 
-  const handleDeleteSession = async (id, code) => {
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete || deleting) return;
+    setDeleting(true);
     try {
-      await sessionsApi.remove(id);
-      setSessions((prev) => prev.filter((item) => item._id !== id));
-      if (selectedSession && selectedSession._id === id) {
+      await sessionsApi.remove(pendingDelete.id);
+      setSessions((prev) => prev.filter((item) => item._id !== pendingDelete.id));
+      if (selectedSession && selectedSession._id === pendingDelete.id) {
         setSelectedSession(null);
       }
-      onNotify('success', `Deleted session for ${code}.`);
+      onNotify('success', `Deleted session for ${pendingDelete.label}.`);
+      setPendingDelete(null);
     } catch (error) {
       onNotify('error', error.message || 'Failed to delete session.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -515,7 +523,12 @@ export default function SessionsManagement({
                         <button
                           type="button"
                           className="btn btn-danger-outline btn-sm admin-action-btn"
-                          onClick={() => handleDeleteSession(s._id, s.courseCode)}
+                          onClick={() =>
+                            setPendingDelete({
+                              id: s._id,
+                              label: `${s.courseCode} session (${s.date})`,
+                            })
+                          }
                           aria-label={`Delete session ${s.courseCode}`}
                         >
                           <Trash2 size={14} aria-hidden="true" />
@@ -655,6 +668,25 @@ export default function SessionsManagement({
           </section>
         </div>
       )}
+
+      <ConfirmationModal
+        open={Boolean(pendingDelete)}
+        title="Are you sure you want to delete this item?"
+        description={
+          pendingDelete
+            ? `You are about to permanently delete ${pendingDelete.label}. This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        loadingLabel="Deleting..."
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!deleting) setPendingDelete(null);
+        }}
+      />
     </div>
   );
 }
