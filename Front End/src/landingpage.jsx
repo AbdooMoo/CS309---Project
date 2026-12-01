@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, getHomePathForRole } from './context/AuthContext';
+import LogOutConfirmModal from './pages/dashboards/instructor/modals/LogOutConfirmModal';
 import {
   ArrowDown,
   ArrowRight,
@@ -16,6 +17,7 @@ import {
   Menu,
   QrCode,
   ScanLine,
+  Search,
   ShieldCheck,
   UserRound,
   UsersRound,
@@ -144,12 +146,14 @@ function LandingPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [selectedCourses, setSelectedCourses] = useState([]);
+  const [courseSearch, setCourseSearch] = useState('');
   const [previewSeconds, setPreviewSeconds] = useState(15);
   const [demoOpen, setDemoOpen] = useState(false);
   const [demoSeconds, setDemoSeconds] = useState(60);
   const [checkedIn, setCheckedIn] = useState(false);
   const [showDuplicate, setShowDuplicate] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -170,6 +174,15 @@ function LandingPage() {
     if (demoSeconds === 0) setDemoOpen(false);
   }, [demoSeconds]);
 
+  useEffect(() => {
+    if (!showLogoutConfirm) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setShowLogoutConfirm(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showLogoutConfirm]);
+
   const toggleCourse = (id) => {
     setSelectedCourses((current) =>
       current.includes(id) ? current.filter((courseId) => courseId !== id) : [...current, id]
@@ -185,6 +198,14 @@ function LandingPage() {
 
   const formatTime = (seconds) => `00:${String(seconds).padStart(2, '0')}`;
   const reportState = { selectedCourses };
+  const normalizedCourseSearch = courseSearch.trim().toLowerCase();
+  const filteredCourses = normalizedCourseSearch
+    ? courses.filter(
+        (course) =>
+          course.name.toLowerCase().includes(normalizedCourseSearch) ||
+          course.code.toLowerCase().includes(normalizedCourseSearch)
+      )
+    : courses;
 
   return (
     <div className="landing-page">
@@ -218,10 +239,7 @@ function LandingPage() {
                 <button
                   type="button"
                   className="button button-primary button-small"
-                  onClick={() => {
-                    logout();
-                    navigate('/');
-                  }}
+                  onClick={() => setShowLogoutConfirm(true)}
                 >
                   Sign out
                 </button>
@@ -354,25 +372,52 @@ function LandingPage() {
                 <div><span className="builder-overline">FACULTY OF SCIENCE</span><h3>Build a report</h3></div>
                 <span className="builder-counter">{selectedCourses.length} selected</span>
               </div>
+              <div className="builder-search">
+                <Search className="builder-search-icon" size={15} aria-hidden="true" />
+                <input
+                  type="text"
+                  className="builder-search-input"
+                  placeholder="Search by course name or code..."
+                  aria-label="Search courses by name or code"
+                  value={courseSearch}
+                  onChange={(event) => setCourseSearch(event.target.value)}
+                />
+                {courseSearch && (
+                  <button
+                    type="button"
+                    className="builder-search-clear"
+                    onClick={() => setCourseSearch('')}
+                    aria-label="Clear course search"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
               <div className="course-list">
-                {courses.map((course) => {
-                  const selected = selectedCourses.includes(course.id);
-                  return (
-                    <div className={`course-row${selected ? ' course-selected' : ''}`} key={course.id}>
-                      <div className="course-symbol"><BookOpen size={17} /></div>
-                      <div className="course-row-copy"><strong>{course.code}</strong><span>{course.name}</span></div>
-                      <div className="course-stat"><strong>{course.rate}</strong><span>attendance</span></div>
-                      <button
-                        type="button"
-                        className={`course-toggle${selected ? ' toggle-selected' : ''}`}
-                        onClick={() => toggleCourse(course.id)}
-                        aria-pressed={selected}
-                      >
-                        {selected ? <><Check size={14} /> Added</> : 'Add to report'}
-                      </button>
-                    </div>
-                  );
-                })}
+                {filteredCourses.length > 0 ? (
+                  filteredCourses.map((course) => {
+                    const selected = selectedCourses.includes(course.id);
+                    return (
+                      <div className={`course-row${selected ? ' course-selected' : ''}`} key={course.id}>
+                        <div className="course-symbol"><BookOpen size={17} /></div>
+                        <div className="course-row-copy"><strong>{course.code}</strong><span>{course.name}</span></div>
+                        <div className="course-stat"><strong>{course.rate}</strong><span>attendance</span></div>
+                        <button
+                          type="button"
+                          className={`course-toggle${selected ? ' toggle-selected' : ''}`}
+                          onClick={() => toggleCourse(course.id)}
+                          aria-pressed={selected}
+                        >
+                          {selected ? <><Check size={14} /> Added</> : 'Add to report'}
+                        </button>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="course-empty">
+                    <span>No courses match "{courseSearch.trim()}".</span>
+                  </div>
+                )}
               </div>
               <div className="builder-footer">
                 <span><span className="builder-dot" /> {selectedCourses.length ? 'Ready to combine your courses' : 'Select courses to get started'}</span>
@@ -488,6 +533,18 @@ function LandingPage() {
         </div>
         <div className="content-width footer-bottom"><span>© {new Date().getFullYear()} UniTrack · Faculty of Science</span><span>Built for a better class day <span className="footer-heart">✦</span></span></div>
       </footer>
+
+      {showLogoutConfirm && (
+        <LogOutConfirmModal
+          description="Are you sure you want to leave your account?"
+          onCancel={() => setShowLogoutConfirm(false)}
+          onConfirm={() => {
+            setShowLogoutConfirm(false);
+            logout();
+            navigate('/');
+          }}
+        />
+      )}
     </div>
   );
 }
