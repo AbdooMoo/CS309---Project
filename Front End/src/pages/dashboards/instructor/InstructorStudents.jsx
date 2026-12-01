@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
+import { Search, X } from 'lucide-react';
 
 export default function InstructorStudents({ students, courses, initialCourseFilter, onSelectStudent }) {
   const [courseFilter, setCourseFilter] = useState(initialCourseFilter);
   const [query, setQuery] = useState('');
+  const normalizedQuery = query.trim().toLowerCase();
   const visibleStudents = students.filter((student) => {
     const matchesCourse = courseFilter === 'All' || student.coursesEnrolled.includes(courseFilter);
-    const matchesQuery = `${student.name} ${student.academicId} ${student.email}`
+    if (!normalizedQuery) return matchesCourse;
+    const matchesQuery = `${student.name} ${student.academicId} ${student.id} ${student.email}`
       .toLowerCase()
-      .includes(query.toLowerCase());
+      .includes(normalizedQuery);
     return matchesCourse && matchesQuery;
   });
 
@@ -25,14 +28,27 @@ export default function InstructorStudents({ students, courses, initialCourseFil
             <option value="All">All courses</option>
             {courses.map((course) => <option key={course.id} value={course.code}>{course.code}</option>)}
           </select>
-          <input
-            className="search-input"
-            type="search"
-            aria-label="Search students"
-            placeholder="Name, ID or email"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
+          <div className="student-search-box">
+            <Search size={15} className="student-search-icon" aria-hidden="true" />
+            <input
+              className="search-input student-search-input"
+              type="text"
+              aria-label="Search students"
+              placeholder="Search by student name, ID or email..."
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                className="student-search-clear"
+                aria-label="Clear search"
+                onClick={() => setQuery('')}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -68,7 +84,7 @@ export default function InstructorStudents({ students, courses, initialCourseFil
             ))}
           </tbody>
         </table>
-        {visibleStudents.length === 0 && <p className="empty-state">No students match those filters.</p>}
+        {visibleStudents.length === 0 && <p className="empty-state">No students found</p>}
       </div>
     </section>
   );
