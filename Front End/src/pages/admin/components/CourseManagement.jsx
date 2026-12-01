@@ -42,6 +42,7 @@ export default function CourseManagement({
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [pendingUpdate, setPendingUpdate] = useState(null);
 
   useEffect(() => {
     const state = location.state;
@@ -112,25 +113,45 @@ export default function CourseManagement({
 
   const handleSaveCourse = async (e) => {
     e.preventDefault();
+    if (editingId) {
+      setPendingUpdate({
+        id: editingId,
+        label: courseForm.code ? `${courseForm.code} – ${courseForm.name}` : courseForm.name,
+        payload: { ...courseForm },
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
-      if (editingId) {
-        const updated = await coursesApi.update(editingId, courseForm);
-        setCourses((prev) =>
-          prev.map((item) => (item._id === editingId ? updated : item))
-        );
-        if (selectedCourse && selectedCourse._id === editingId) {
-          setSelectedCourse(updated);
-        }
-        onNotify('success', `Updated course ${updated.code}.`);
-      } else {
-        const created = await coursesApi.create(courseForm);
-        setCourses((prev) => [created, ...prev]);
-        onNotify('success', `Created course ${created.code}.`);
-      }
+      const created = await coursesApi.create(courseForm);
+      setCourses((prev) => [created, ...prev]);
+      onNotify('success', `Created course ${created.code}.`);
       resetForm();
     } catch (error) {
       onNotify('error', error.message || 'Failed to save course.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmUpdate = async () => {
+    if (!pendingUpdate || submitting) return;
+    setSubmitting(true);
+    try {
+      const updated = await coursesApi.update(pendingUpdate.id, pendingUpdate.payload);
+      setCourses((prev) =>
+        prev.map((item) => (item._id === pendingUpdate.id ? updated : item))
+      );
+      if (selectedCourse && selectedCourse._id === pendingUpdate.id) {
+        setSelectedCourse(updated);
+      }
+      onNotify('success', `Updated course ${updated.code}.`);
+      setPendingUpdate(null);
+      resetForm();
+    } catch (error) {
+      setPendingUpdate(null);
+      onNotify('error', error.message || 'Failed to update course.');
     } finally {
       setSubmitting(false);
     }
@@ -589,6 +610,25 @@ export default function CourseManagement({
         onConfirm={handleConfirmDelete}
         onCancel={() => {
           if (!deleting) setPendingDelete(null);
+        }}
+      />
+
+      <ConfirmationModal
+        open={Boolean(pendingUpdate)}
+        title="Confirm Your Changes"
+        description={
+          pendingUpdate
+            ? `Are you sure you want to save the updated information for ${pendingUpdate.label}?`
+            : ''
+        }
+        confirmLabel="Confirm & Save"
+        cancelLabel="Go Back"
+        variant="primary"
+        loading={submitting}
+        loadingLabel="Saving..."
+        onConfirm={handleConfirmUpdate}
+        onCancel={() => {
+          if (!submitting) setPendingUpdate(null);
         }}
       />
     </div>

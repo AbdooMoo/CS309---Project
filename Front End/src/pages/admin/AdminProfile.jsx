@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Camera, Upload, Edit3, User, Lock, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usersApi } from '../../services/api';
+import ConfirmationModal from './components/ConfirmationModal';
 import { getInitials, formatDate, formatDateTime, formatRoleLabel } from './utils/adminHelpers';
 import './AdminProfile.css';
 
@@ -27,6 +28,7 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
   const [profile, setProfile] = useState(() => buildProfileState(user));
   const [isEditingPersonal, setIsEditingPersonal] = useState(false);
   const [savingPersonal, setSavingPersonal] = useState(false);
+  const [pendingProfileUpdate, setPendingProfileUpdate] = useState(null);
   const [personalForm, setPersonalForm] = useState({
     fullName: '',
     email: '',
@@ -133,7 +135,7 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
     setIsEditingPersonal(false);
   };
 
-  const handleSavePersonal = async (e) => {
+  const handleSavePersonal = (e) => {
     e.preventDefault();
     if (!validatePersonalForm()) return;
 
@@ -145,20 +147,27 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
       jobTitle: personalForm.jobTitle.trim(),
     };
 
+    setPendingProfileUpdate(payload);
+  };
+
+  const handleConfirmPersonalUpdate = async () => {
+    if (!pendingProfileUpdate || savingPersonal) return;
     setSavingPersonal(true);
     try {
       if (user?._id) {
-        const updated = await usersApi.update(user._id, payload);
+        const updated = await usersApi.update(user._id, pendingProfileUpdate);
         updateUser(updated);
         if (onProfileUpdated) onProfileUpdated(updated);
         setProfile((prev) => ({ ...prev, ...buildProfileState(updated) }));
         notify('success', 'Personal information updated and saved.');
       } else {
-        setProfile((prev) => ({ ...prev, ...payload }));
+        setProfile((prev) => ({ ...prev, ...pendingProfileUpdate }));
         notify('info', 'Personal information updated for current session.');
       }
+      setPendingProfileUpdate(null);
       setIsEditingPersonal(false);
     } catch (error) {
+      setPendingProfileUpdate(null);
       notify('error', error.message || 'Failed to save personal information.');
     } finally {
       setSavingPersonal(false);
@@ -608,6 +617,25 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
           </div>
         </section>
       </div>
+
+      <ConfirmationModal
+        open={Boolean(pendingProfileUpdate)}
+        title="Confirm Your Changes"
+        description={
+          pendingProfileUpdate
+            ? `Are you sure you want to save the updated information for ${pendingProfileUpdate.fullName}?`
+            : ''
+        }
+        confirmLabel="Confirm & Save"
+        cancelLabel="Go Back"
+        variant="primary"
+        loading={savingPersonal}
+        loadingLabel="Saving..."
+        onConfirm={handleConfirmPersonalUpdate}
+        onCancel={() => {
+          if (!savingPersonal) setPendingProfileUpdate(null);
+        }}
+      />
     </div>
   );
 }

@@ -60,6 +60,7 @@ export default function UserManagement({
   const [selectedUser, setSelectedUser] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [pendingUpdate, setPendingUpdate] = useState(null);
 
   useEffect(() => {
     const state = location.state;
@@ -161,25 +162,45 @@ export default function UserManagement({
 
   const handleSaveUser = async (e) => {
     e.preventDefault();
+    if (editingId) {
+      setPendingUpdate({
+        id: editingId,
+        label: userForm.fullName || userForm.email || 'this user',
+        payload: { ...userForm },
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
-      if (editingId) {
-        const updated = await usersApi.update(editingId, userForm);
-        setUsers((prev) =>
-          prev.map((item) => (item._id === editingId ? updated : item))
-        );
-        if (selectedUser && selectedUser._id === editingId) {
-          setSelectedUser(updated);
-        }
-        onNotify('success', `Updated user ${updated.fullName}.`);
-      } else {
-        const created = await usersApi.create({ ...userForm, isVerified: true });
-        setUsers((prev) => [created, ...prev]);
-        onNotify('success', `Created user ${created.fullName}.`);
-      }
+      const created = await usersApi.create({ ...userForm, isVerified: true });
+      setUsers((prev) => [created, ...prev]);
+      onNotify('success', `Created user ${created.fullName}.`);
       resetForm();
     } catch (error) {
       onNotify('error', error.message || 'Failed to save user record.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmUpdate = async () => {
+    if (!pendingUpdate || submitting) return;
+    setSubmitting(true);
+    try {
+      const updated = await usersApi.update(pendingUpdate.id, pendingUpdate.payload);
+      setUsers((prev) =>
+        prev.map((item) => (item._id === pendingUpdate.id ? updated : item))
+      );
+      if (selectedUser && selectedUser._id === pendingUpdate.id) {
+        setSelectedUser(updated);
+      }
+      onNotify('success', `Updated user ${updated.fullName}.`);
+      setPendingUpdate(null);
+      resetForm();
+    } catch (error) {
+      setPendingUpdate(null);
+      onNotify('error', error.message || 'Failed to update user record.');
     } finally {
       setSubmitting(false);
     }
@@ -711,6 +732,25 @@ export default function UserManagement({
         onConfirm={handleConfirmDelete}
         onCancel={() => {
           if (!deleting) setPendingDelete(null);
+        }}
+      />
+
+      <ConfirmationModal
+        open={Boolean(pendingUpdate)}
+        title="Confirm Your Changes"
+        description={
+          pendingUpdate
+            ? `Are you sure you want to save the updated information for ${pendingUpdate.label}?`
+            : ''
+        }
+        confirmLabel="Confirm & Save"
+        cancelLabel="Go Back"
+        variant="primary"
+        loading={submitting}
+        loadingLabel="Saving..."
+        onConfirm={handleConfirmUpdate}
+        onCancel={() => {
+          if (!submitting) setPendingUpdate(null);
         }}
       />
     </div>

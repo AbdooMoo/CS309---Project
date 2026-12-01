@@ -44,6 +44,7 @@ export default function SessionsManagement({
   const [selectedSession, setSelectedSession] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [pendingUpdate, setPendingUpdate] = useState(null);
 
   const courseOptions = useMemo(() => {
     const set = new Set();
@@ -144,25 +145,45 @@ export default function SessionsManagement({
 
   const handleSaveSession = async (e) => {
     e.preventDefault();
+    if (editingId) {
+      setPendingUpdate({
+        id: editingId,
+        label: `${sessionForm.courseCode} (${sessionForm.date})`,
+        payload: { ...sessionForm },
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
-      if (editingId) {
-        const updated = await sessionsApi.update(editingId, sessionForm);
-        setSessions((prev) =>
-          prev.map((item) => (item._id === editingId ? updated : item))
-        );
-        if (selectedSession && selectedSession._id === editingId) {
-          setSelectedSession(updated);
-        }
-        onNotify('success', `Updated session for ${updated.courseCode}.`);
-      } else {
-        const created = await sessionsApi.create(sessionForm);
-        setSessions((prev) => [created, ...prev]);
-        onNotify('success', `Created session for ${created.courseCode}.`);
-      }
+      const created = await sessionsApi.create(sessionForm);
+      setSessions((prev) => [created, ...prev]);
+      onNotify('success', `Created session for ${created.courseCode}.`);
       resetForm();
     } catch (error) {
       onNotify('error', error.message || 'Failed to save session.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmUpdate = async () => {
+    if (!pendingUpdate || submitting) return;
+    setSubmitting(true);
+    try {
+      const updated = await sessionsApi.update(pendingUpdate.id, pendingUpdate.payload);
+      setSessions((prev) =>
+        prev.map((item) => (item._id === pendingUpdate.id ? updated : item))
+      );
+      if (selectedSession && selectedSession._id === pendingUpdate.id) {
+        setSelectedSession(updated);
+      }
+      onNotify('success', `Updated session for ${updated.courseCode}.`);
+      setPendingUpdate(null);
+      resetForm();
+    } catch (error) {
+      setPendingUpdate(null);
+      onNotify('error', error.message || 'Failed to update session.');
     } finally {
       setSubmitting(false);
     }
@@ -685,6 +706,25 @@ export default function SessionsManagement({
         onConfirm={handleConfirmDelete}
         onCancel={() => {
           if (!deleting) setPendingDelete(null);
+        }}
+      />
+
+      <ConfirmationModal
+        open={Boolean(pendingUpdate)}
+        title="Confirm Your Changes"
+        description={
+          pendingUpdate
+            ? `Are you sure you want to save the updated information for ${pendingUpdate.label}?`
+            : ''
+        }
+        confirmLabel="Confirm & Save"
+        cancelLabel="Go Back"
+        variant="primary"
+        loading={submitting}
+        loadingLabel="Saving..."
+        onConfirm={handleConfirmUpdate}
+        onCancel={() => {
+          if (!submitting) setPendingUpdate(null);
         }}
       />
     </div>

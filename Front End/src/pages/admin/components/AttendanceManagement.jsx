@@ -39,6 +39,7 @@ export default function AttendanceManagement({
   const [submitting, setSubmitting] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [pendingUpdate, setPendingUpdate] = useState(null);
 
   const courseOptions = useMemo(() => {
     const set = new Set();
@@ -116,22 +117,42 @@ export default function AttendanceManagement({
 
   const handleSaveRecord = async (e) => {
     e.preventDefault();
+    if (editingId) {
+      setPendingUpdate({
+        id: editingId,
+        label: `${recordForm.studentName} (${recordForm.courseCode})`,
+        payload: { ...recordForm },
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
-      if (editingId) {
-        const updated = await attendanceApi.update(editingId, recordForm);
-        setRecords((prev) =>
-          prev.map((item) => (item._id === editingId ? updated : item))
-        );
-        onNotify('success', `Updated attendance record for ${updated.studentName}.`);
-      } else {
-        const created = await attendanceApi.create(recordForm);
-        setRecords((prev) => [created, ...prev]);
-        onNotify('success', `Recorded attendance for ${created.studentName}.`);
-      }
+      const created = await attendanceApi.create(recordForm);
+      setRecords((prev) => [created, ...prev]);
+      onNotify('success', `Recorded attendance for ${created.studentName}.`);
       resetForm();
     } catch (error) {
       onNotify('error', error.message || 'Failed to save attendance record.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmUpdate = async () => {
+    if (!pendingUpdate || submitting) return;
+    setSubmitting(true);
+    try {
+      const updated = await attendanceApi.update(pendingUpdate.id, pendingUpdate.payload);
+      setRecords((prev) =>
+        prev.map((item) => (item._id === pendingUpdate.id ? updated : item))
+      );
+      onNotify('success', `Updated attendance record for ${updated.studentName}.`);
+      setPendingUpdate(null);
+      resetForm();
+    } catch (error) {
+      setPendingUpdate(null);
+      onNotify('error', error.message || 'Failed to update attendance record.');
     } finally {
       setSubmitting(false);
     }
@@ -503,6 +524,25 @@ export default function AttendanceManagement({
         onConfirm={handleConfirmDelete}
         onCancel={() => {
           if (!deleting) setPendingDelete(null);
+        }}
+      />
+
+      <ConfirmationModal
+        open={Boolean(pendingUpdate)}
+        title="Confirm Your Changes"
+        description={
+          pendingUpdate
+            ? `Are you sure you want to save the updated information for ${pendingUpdate.label}?`
+            : ''
+        }
+        confirmLabel="Confirm & Save"
+        cancelLabel="Go Back"
+        variant="primary"
+        loading={submitting}
+        loadingLabel="Saving..."
+        onConfirm={handleConfirmUpdate}
+        onCancel={() => {
+          if (!submitting) setPendingUpdate(null);
         }}
       />
     </div>
