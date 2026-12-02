@@ -94,11 +94,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const navigate = useNavigate();
   const [activeView, setActiveView] = useState('dashboard');
   const [photoPreview, setPhotoPreview] = useState(user?.profilePicture || null);
-  const [coursesList, setCoursesList] = useState(COURSES_DATA);
+  const [coursesList, setCoursesList] = useState([]);
+  const [allSessionsCount, setAllSessionsCount] = useState(0);
   const [liveSessions, setLiveSessions] = useState([]);
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [qrCodeInput, setQrCodeInput] = useState('');
-  const [attendanceHistory, setAttendanceHistory] = useState(ATTENDANCE_HISTORY);
+  const [attendanceHistory, setAttendanceHistory] = useState([]);
+  const [rawRecords, setRawRecords] = useState([]);
   const [liveCheckedIn, setLiveCheckedIn] = useState(false);
   const [scanStatus, setScanStatus] = useState('idle');
   const [scanMessage, setScanMessage] = useState('');
@@ -107,13 +109,14 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const streamRef = useRef(null);
   const [filterCourse, setFilterCourse] = useState('all');
   const [courseSearch, setCourseSearch] = useState('');
-  const [reportCart, setReportCart] = useState(['CS301', 'CS309']);
-  const [reviewCourse, setReviewCourse] = useState('CS309 – Web Development');
+  const [reportCart, setReportCart] = useState([]);
+  const [reviewCourse, setReviewCourse] = useState('');
   const [userRating, setUserRating] = useState(0);
   const [userComment, setUserComment] = useState('');
-  const [reviews, setReviews] = useState(REVIEWS_DATA);
+  const [reviews, setReviews] = useState([]);
   const [reviewFeedback, setReviewFeedback] = useState('');
-  const [notifications, setNotifications] = useState(NOTIFICATIONS_DATA);
+  const [notifications, setNotifications] = useState([]);
+  const [allMarkedRead, setAllMarkedRead] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [settingsForm, setSettingsForm] = useState({ emailNotif: true, sessionAlerts: true, darkMode: false, language: 'English' });
   const [profileForm, setProfileForm] = useState({
@@ -158,57 +161,84 @@ export default function Profile({ onNavigateHome, onLogout }) {
         reviewsApi.getAll(),
       ]);
 
-      if (Array.isArray(dbCourses) && dbCourses.length > 0) {
-        setCoursesList(
-          dbCourses.map((c, idx) => {
-            const fb = COURSES_DATA[idx % COURSES_DATA.length];
-            const total = c.sessionsCount || fb.totalLectures || 12;
-            const courseRecords = (dbRecords || []).filter((r) => r.courseCode === c.code);
-            const attended = courseRecords.length > 0 ? courseRecords.length : Math.max(1, Math.round(total * 0.85));
-            const attendance = Math.min(100, Math.round((attended / total) * 100));
-            return {
-              code: c.code || fb.code,
-              name: c.name || fb.name,
-              instructor: c.instructorName || fb.instructor,
-              attendance,
-              totalLectures: total,
-              attended,
-              credits: fb.credits || '3 Cr',
-              statusNote: attendance >= 75 ? 'Safe: Good standing' : 'Warning: Below 75% threshold',
-              isSafe: attendance >= 75,
-            };
-          })
-        );
+      const sessionsArr = Array.isArray(dbSessions) ? dbSessions : [];
+      const recordsArr = Array.isArray(dbRecords) ? dbRecords : [];
+      const coursesArr = Array.isArray(dbCourses) ? dbCourses : [];
+
+      setAllSessionsCount(sessionsArr.length);
+      setRawRecords(recordsArr);
+
+      const mappedCourses = coursesArr.map((c) => {
+        const courseSessions = sessionsArr.filter((s) => s.courseCode === c.code);
+        const total = courseSessions.length;
+        const courseRecords = recordsArr.filter((r) => r.courseCode === c.code);
+        const attended = courseRecords.filter(
+          (r) => r.status === 'Present' || r.status === 'Late'
+        ).length;
+        const attendance = total > 0 ? Math.min(100, Math.round((attended / total) * 100)) : 0;
+        let statusNote = 'No sessions held yet';
+        if (total > 0) {
+          statusNote = attendance >= 75 ? 'Safe: Good standing' : 'Warning: Below 75% threshold';
+        }
+        return {
+          code: c.code,
+          name: c.name,
+          instructor: c.instructorName || 'Faculty Staff',
+          attendance,
+          totalLectures: total,
+          attended,
+          credits: '3 Cr',
+          statusNote,
+          isSafe: total === 0 || attendance >= 75,
+        };
+      });
+      setCoursesList(mappedCourses);
+      if (mappedCourses.length > 0) {
+        setReviewCourse((prev) => prev || `${mappedCourses[0].code} – ${mappedCourses[0].name}`);
       }
 
-      if (Array.isArray(dbSessions)) {
-        const active = dbSessions.filter((s) => s.status === 'Live');
-        setLiveSessions(active);
-        setSelectedSessionId((prev) => {
-          if (prev && active.some((s) => s._id === prev)) return prev;
-          return active[0]?._id || '';
-        });
-      }
+      const active = sessionsArr.filter((s) => s.status === 'Live');
+      setLiveSessions(active);
+      setSelectedSessionId((prev) => {
+        if (prev && active.some((s) => s._id === prev)) return prev;
+        return active[0]?._id || '';
+      });
 
-      if (Array.isArray(dbRecords) && dbRecords.length > 0) {
-        const mapped = dbRecords.map((r) => ({
-          course: r.courseCode,
-          date: r.checkedInAt
-            ? new Date(r.checkedInAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-            : 'Today',
-          session: r.verificationMethod || 'QR Scan',
-          status: r.status || 'Present',
-        }));
-        setAttendanceHistory(mapped);
-      }
+      const mappedHistory = recordsArr.map((r) => ({
+        course: r.courseCode,
+        date: r.checkedInAt
+          ? new Date(r.checkedInAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+          : 'Today',
+        session: r.verificationMethod || 'QR Scan',
+        status: r.status || 'Present',
+      }));
+      setAttendanceHistory(mappedHistory);
 
-      if (Array.isArray(dbReviews) && dbReviews.length > 0) {
+      const liveNotifs = active.map((s) => ({
+        type: 'session',
+        title: `Live Session Open: ${s.courseCode}`,
+        body: `${s.courseName} · ${s.hall || 'Hall 4'} (Code: ${s.qrToken})`,
+        time: `${s.date} · ${s.startTime}`,
+        read: allMarkedRead,
+      }));
+      const recordNotifs = recordsArr.slice(0, 5).map((r) => ({
+        type: 'success',
+        title: `Attendance ${r.status}: ${r.courseCode}`,
+        body: `Verified via ${r.verificationMethod || 'QR Scan'}`,
+        time: r.checkedInAt
+          ? new Date(r.checkedInAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
+          : 'Recent',
+        read: allMarkedRead,
+      }));
+      setNotifications([...liveNotifs, ...recordNotifs]);
+
+      if (Array.isArray(dbReviews)) {
         setReviews(dbReviews);
       }
     } catch {
       return;
     }
-  }, [studentId]);
+  }, [studentId, allMarkedRead]);
 
   useEffect(() => {
     loadStudentData();
@@ -403,14 +433,16 @@ export default function Profile({ onNavigateHome, onLogout }) {
   };
 
   const markAllRead = () => {
+    setAllMarkedRead(true);
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const totalAttended = coursesList.reduce((s, c) => s + c.attended, 0);
-  const totalLectures = coursesList.reduce((s, c) => s + c.totalLectures, 0);
-  const totalAbsent = totalLectures - totalAttended;
-  const overallRate = totalLectures > 0 ? Math.round((totalAttended / totalLectures) * 100) : 0;
+  const totalAttended = rawRecords.filter((r) => r.status === 'Present' || r.status === 'Late').length;
+  const totalExcused = rawRecords.filter((r) => r.status === 'Excused').length;
+  const totalLectures = allSessionsCount;
+  const totalAbsent = Math.max(0, totalLectures - totalAttended - totalExcused);
+  const overallRate = totalLectures > 0 ? Math.min(100, Math.round((totalAttended / totalLectures) * 100)) : 0;
 
   const filteredHistory = filterCourse === 'all'
     ? attendanceHistory
@@ -915,18 +947,26 @@ export default function Profile({ onNavigateHome, onLogout }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredHistory.map((row, i) => (
-                      <tr key={i}>
-                        <td>{row.course}</td>
-                        <td>{row.date}</td>
-                        <td>{row.session}</td>
-                        <td>
-                          <span className={`sd-table-pill ${row.status === 'Present' ? 'pill-present' : 'pill-absent'}`}>
-                            {row.status}
-                          </span>
+                    {filteredHistory.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} style={{ textAlign: 'center', padding: '1.5rem', color: '#6b7280' }}>
+                          No attendance records found yet.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      filteredHistory.map((row, i) => (
+                        <tr key={i}>
+                          <td>{row.course}</td>
+                          <td>{row.date}</td>
+                          <td>{row.session}</td>
+                          <td>
+                            <span className={`sd-table-pill ${row.status === 'Present' ? 'pill-present' : 'pill-absent'}`}>
+                              {row.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1095,17 +1135,21 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 <button type="button" className="sd-mark-read-btn" onClick={markAllRead}>Mark All as Read</button>
               </div>
               <div className="sd-notif-list">
-                {notifications.map((n, i) => (
-                  <div key={i} className={`sd-notif-item ${!n.read ? 'notif-unread' : ''}`}>
-                    <div className={`sd-notif-dot notif-type-${n.type}`}></div>
-                    <div className="sd-notif-body">
-                      <span className="sd-notif-title">{n.title}</span>
-                      <span className="sd-notif-text">{n.body}</span>
-                      <span className="sd-notif-time">{n.time}</span>
+                {notifications.length === 0 ? (
+                  <p className="sd-search-empty-note">No notifications yet. Live sessions and check-ins will appear here.</p>
+                ) : (
+                  notifications.map((n, i) => (
+                    <div key={i} className={`sd-notif-item ${!n.read ? 'notif-unread' : ''}`}>
+                      <div className={`sd-notif-dot notif-type-${n.type}`}></div>
+                      <div className="sd-notif-body">
+                        <span className="sd-notif-title">{n.title}</span>
+                        <span className="sd-notif-text">{n.body}</span>
+                        <span className="sd-notif-time">{n.time}</span>
+                      </div>
+                      {!n.read && <span className="sd-notif-unread-badge">New</span>}
                     </div>
-                    {!n.read && <span className="sd-notif-unread-badge">New</span>}
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           )}
