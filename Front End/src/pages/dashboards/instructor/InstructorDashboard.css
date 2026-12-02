@@ -645,6 +645,34 @@
   font-weight: 600;
 }
 
+.live-checkin-btn {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+
+.live-checkin-btn:hover {
+  border-color: var(--wine);
+  background: var(--wine-pale);
+}
+
+.student-link-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.student-link-btn:hover strong {
+  color: var(--wine);
+  text-decoration: underline;
+}
+
 @media (max-width: 900px) {
   .instructor-header-inner {
     width: calc(100% - 40px);

@@ -3,7 +3,14 @@ import Modal from './Modal';
 import { generateQrMatrix } from './qrGenerator';
 import { attendanceApi, sessionsApi } from '../../../../services/api';
 
-export default function LiveQRModal({ session, sessionRecords = [], onRecordAdded, onClose, onSessionUpdated }) {
+export default function LiveQRModal({
+  session,
+  sessionRecords = [],
+  onRecordAdded,
+  onSelectStudentByCode,
+  onClose,
+  onSessionUpdated,
+}) {
   const [seconds, setSeconds] = useState(session.dynamicRefreshSeconds || 15);
   const [token, setToken] = useState(
     session.qrToken || 'CU-' + Math.random().toString(36).slice(2, 8).toUpperCase()
@@ -11,7 +18,8 @@ export default function LiveQRModal({ session, sessionRecords = [], onRecordAdde
   const [studentName, setStudentName] = useState('');
   const [studentId, setStudentId] = useState('');
   const [manualFeedback, setManualFeedback] = useState('');
-  const showQr = Boolean(session.qrEnabled && session.status === 'Live');
+  const isLive = session.status === 'Live';
+  const showQr = Boolean(session.qrEnabled && isLive);
   const present = sessionRecords.length > 0 ? sessionRecords.length : session.presentCount || 0;
 
   const attendanceUrl = useMemo(() => {
@@ -38,6 +46,7 @@ export default function LiveQRModal({ session, sessionRecords = [], onRecordAdde
   }, [qrMatrix]);
 
   useEffect(() => {
+    if (!isLive) return undefined;
     const timer = window.setInterval(() => {
       setSeconds((remaining) => {
         if (remaining <= 1) {
@@ -50,7 +59,7 @@ export default function LiveQRModal({ session, sessionRecords = [], onRecordAdde
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [session.dynamicRefreshSeconds, session.id]);
+  }, [isLive, session.dynamicRefreshSeconds, session.id]);
 
   const addCheckIn = async (event) => {
     event.preventDefault();
@@ -88,7 +97,7 @@ export default function LiveQRModal({ session, sessionRecords = [], onRecordAdde
   return (
     <Modal
       title={`${session.courseCode} attendance`}
-      description={`${session.sessionType} · ${session.hall}`}
+      description={`${session.sessionType} · ${session.hall} · ${session.date}`}
       onClose={onClose}
     >
       {qrMatrix && (
@@ -107,48 +116,64 @@ export default function LiveQRModal({ session, sessionRecords = [], onRecordAdde
           </p>
         </div>
       )}
-      <div className="attendance-code" aria-label="Attendance session code">{token}</div>
+      {isLive && <div className="attendance-code" aria-label="Attendance session code">{token}</div>}
       <div className="attendance-summary">
         <span><strong>{present}</strong> / {session.enrolledTotal} present</span>
-        <span>Code refreshes in <strong>{seconds}s</strong></span>
+        <span>{isLive ? <>Code refreshes in <strong>{seconds}s</strong></> : <>Status: <strong>{session.status}</strong></>}</span>
       </div>
 
       <div className="live-checkin-feed">
-        <p className="modal-copy">Live Checked-In Students ({sessionRecords.length})</p>
+        <p className="modal-copy">
+          {isLive ? 'Live Checked-In Students' : 'Session Attendees'} ({sessionRecords.length}) — click a student to view details
+        </p>
         {sessionRecords.length === 0 ? (
-          <p className="live-checkin-empty">Waiting for students to scan QR code...</p>
+          <p className="live-checkin-empty">
+            {isLive ? 'Waiting for students to scan QR code...' : 'No attendance records found for this session.'}
+          </p>
         ) : (
           <ul className="live-checkin-list">
             {sessionRecords.map((rec) => (
-              <li key={rec.id} className="live-checkin-item">
-                <span><strong>{rec.studentName}</strong> ({rec.academicId})</span>
-                <span className="live-checkin-time">{rec.time} &middot; {rec.verificationMethod}</span>
+              <li key={rec.id}>
+                <button
+                  type="button"
+                  className="live-checkin-item live-checkin-btn"
+                  onClick={() => onSelectStudentByCode?.(rec.academicId, rec.studentName, rec.studentEmail)}
+                >
+                  <span><strong>{rec.studentName}</strong> ({rec.academicId})</span>
+                  <span className="live-checkin-time">{rec.status} &middot; {rec.time}</span>
+                </button>
               </li>
             ))}
           </ul>
         )}
       </div>
 
-      <form className="modal-form manual-checkin" onSubmit={addCheckIn}>
-        <p className="modal-copy">Record a manual check-in</p>
-        {manualFeedback && <p className="live-checkin-note">{manualFeedback}</p>}
-        <div className="modal-grid">
-          <label className="modal-field">
-            Student name
-            <input value={studentName} onChange={(event) => setStudentName(event.target.value)} required />
-          </label>
-          <label className="modal-field">
-            Academic ID
-            <input value={studentId} onChange={(event) => setStudentId(event.target.value)} required />
-          </label>
-        </div>
+      {isLive ? (
+        <form className="modal-form manual-checkin" onSubmit={addCheckIn}>
+          <p className="modal-copy">Record a manual check-in</p>
+          {manualFeedback && <p className="live-checkin-note">{manualFeedback}</p>}
+          <div className="modal-grid">
+            <label className="modal-field">
+              Student name
+              <input value={studentName} onChange={(event) => setStudentName(event.target.value)} required />
+            </label>
+            <label className="modal-field">
+              Academic ID
+              <input value={studentId} onChange={(event) => setStudentId(event.target.value)} required />
+            </label>
+          </div>
+          <div className="modal-actions">
+            <button className="button button-secondary" type="submit" disabled={present >= session.enrolledTotal}>
+              Record check-in
+            </button>
+            <button className="button button-primary" type="button" onClick={finishSession}>End session</button>
+          </div>
+        </form>
+      ) : (
         <div className="modal-actions">
-          <button className="button button-secondary" type="submit" disabled={present >= session.enrolledTotal}>
-            Record check-in
-          </button>
-          <button className="button button-primary" type="button" onClick={finishSession}>End session</button>
+          <button className="button button-primary" type="button" onClick={onClose}>Close</button>
         </div>
-      </form>
+      )}
     </Modal>
   );
 }

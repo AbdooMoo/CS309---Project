@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 
 const statuses = ['Present', 'Late', 'Excused', 'Absent'];
 
-export default function InstructorRecords({ records, courses, onUpdateRecordStatus }) {
+export default function InstructorRecords({ records, courses, onUpdateRecordStatus, onSelectStudentByCode }) {
   const [courseFilter, setCourseFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [query, setQuery] = useState('');
@@ -65,8 +65,14 @@ export default function InstructorRecords({ records, courses, onUpdateRecordStat
             {visibleRecords.map((record) => (
               <tr key={record.id}>
                 <td>
-                  <strong>{record.studentName}</strong>
-                  <small className="table-subtext">{record.academicId}</small>
+                  <button
+                    type="button"
+                    className="student-link-btn"
+                    onClick={() => onSelectStudentByCode?.(record.academicId, record.studentName, record.studentEmail)}
+                  >
+                    <strong>{record.studentName}</strong>
+                    <small className="table-subtext">{record.academicId}</small>
+                  </button>
                 </td>
                 <td>{record.courseCode} <small className="table-subtext">{record.sessionType}</small></td>
                 <td>{record.date}</td>

@@ -158,21 +158,32 @@ export default function InstructorDashboard({ onLogout }) {
       }
 
       if (Array.isArray(dbUsers)) {
+        const allCourseCodes = (dbCourses || []).map((c) => c.code);
         const studentUsers = dbUsers
           .filter((u) => u.role === 'student')
-          .map((u, idx) => ({
-            id: u._id || `STU-${idx}`,
-            name: u.fullName,
-            academicId: u.universityId || '20230000',
-            email: u.email,
-            department: u.department || 'Computer Science',
-            level: u.academicYear || '3rd Year',
-            courses: (dbCourses || []).map((c) => c.code),
-            attendanceRate: 90,
-            presentCount: mappedRecords.filter((r) => r.academicId === u.universityId && r.status === 'Present').length,
-            absentCount: mappedRecords.filter((r) => r.academicId === u.universityId && r.status === 'Absent').length,
-            status: u.status || 'Active',
-          }));
+          .map((u, idx) => {
+            const stuRecords = mappedRecords.filter((r) => r.academicId === u.universityId);
+            const attendedSessions = stuRecords.filter((r) => r.status === 'Present' || r.status === 'Late').length;
+            const excusedSessions = stuRecords.filter((r) => r.status === 'Excused').length;
+            const absentSessions = stuRecords.filter((r) => r.status === 'Absent').length;
+            const total = attendedSessions + excusedSessions + absentSessions;
+            const overallAttendance = total > 0 ? Math.round((attendedSessions / total) * 100) : 100;
+            return {
+              id: u._id || `STU-${idx}`,
+              name: u.fullName,
+              academicId: u.universityId || '20230000',
+              email: u.email,
+              phone: u.phone || '',
+              department: u.department || 'Computer Science',
+              level: u.academicYear || '3rd Year',
+              coursesEnrolled: allCourseCodes,
+              overallAttendance,
+              attendedSessions,
+              excusedSessions,
+              absentSessions,
+              status: u.status || 'Active',
+            };
+          });
         if (studentUsers.length > 0) {
           setStudents(studentUsers);
         }
@@ -271,6 +282,51 @@ export default function InstructorDashboard({ onLogout }) {
   const navigateToStudents = (courseCode = 'All') => {
     setStudentCourseFilter(courseCode);
     setActiveSection('students');
+  };
+
+  const openStudentByCode = async (academicId, fallbackName = 'Student', fallbackEmail = '') => {
+    const stuRecords = records.filter((r) => r.academicId === academicId);
+    const attendedSessions = stuRecords.filter((r) => r.status === 'Present' || r.status === 'Late').length;
+    const excusedSessions = stuRecords.filter((r) => r.status === 'Excused').length;
+    const absentSessions = stuRecords.filter((r) => r.status === 'Absent').length;
+    const total = attendedSessions + excusedSessions + absentSessions;
+    const overallAttendance = total > 0 ? Math.round((attendedSessions / total) * 100) : 100;
+    const courseCodes = Array.from(new Set(stuRecords.map((r) => r.courseCode)));
+
+    try {
+      const dbUser = await usersApi.getByCode(academicId);
+      setSelectedStudent({
+        id: dbUser._id,
+        name: dbUser.fullName || fallbackName,
+        academicId: dbUser.universityId || academicId,
+        email: dbUser.email || fallbackEmail,
+        phone: dbUser.phone || '',
+        department: dbUser.department || 'Computer Science',
+        level: dbUser.academicYear || '3rd Year',
+        coursesEnrolled: courseCodes.length > 0 ? courseCodes : courses.map((c) => c.code),
+        overallAttendance,
+        attendedSessions,
+        excusedSessions,
+        absentSessions,
+      });
+    } catch {
+      const localMatch = students.find((s) => s.academicId === academicId);
+      setSelectedStudent(
+        localMatch || {
+          id: academicId,
+          name: fallbackName,
+          academicId,
+          email: fallbackEmail,
+          department: 'Computer Science',
+          level: '3rd Year',
+          coursesEnrolled: courseCodes,
+          overallAttendance,
+          attendedSessions,
+          excusedSessions,
+          absentSessions,
+        }
+      );
+    }
   };
 
   const [eyebrow, title] = headings[activeSection];
@@ -390,6 +446,7 @@ export default function InstructorDashboard({ onLogout }) {
             records={records}
             courses={courses}
             onUpdateRecordStatus={updateRecord}
+            onSelectStudentByCode={openStudentByCode}
           />
         )}
         {activeSection === 'profile' && <InstructorProfile />}
@@ -414,6 +471,7 @@ export default function InstructorDashboard({ onLogout }) {
           session={projectingSession}
           sessionRecords={records.filter((r) => String(r.sessionId) === String(projectingSession.id))}
           onRecordAdded={syncFromServer}
+          onSelectStudentByCode={openStudentByCode}
           onClose={() => setProjectingSession(null)}
           onSessionUpdated={updateSession}
         />

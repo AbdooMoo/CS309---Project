@@ -53,9 +53,14 @@ export default function InstructorSessions({ sessions, courses, onStartSession, 
                   Open attendance
                 </button>
               ) : (
-                <button className="text-button" type="button" onClick={() => onStartSession(session.courseCode)}>
-                  Start session
-                </button>
+                <>
+                  <button className="button button-secondary" type="button" onClick={() => onOpenSession(session)}>
+                    View attendees
+                  </button>
+                  <button className="text-button" type="button" onClick={() => onStartSession(session.courseCode)}>
+                    Start session
+                  </button>
+                </>
               )}
             </div>
           </article>
