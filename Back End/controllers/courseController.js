@@ -23,7 +23,18 @@ export async function getCourseById(req, res) {
 
 export async function createCourse(req, res) {
   try {
-    const { code, name, department, instructorName, instructorEmail, schedule } = req.body;
+    const {
+      code,
+      name,
+      department,
+      instructorName,
+      instructorEmail,
+      schedule,
+      hall,
+      section,
+      enrolledCount,
+      sessionsCount,
+    } = req.body;
 
     if (!code || !name) {
       return res.status(400).json({ message: 'Course code and name are required.' });
@@ -41,6 +52,10 @@ export async function createCourse(req, res) {
       instructorName,
       instructorEmail,
       schedule,
+      hall,
+      section,
+      enrolledCount,
+      sessionsCount,
     });
 
     return res.status(201).json(course);

@@ -2,6 +2,7 @@ import User from '../models/User.js';
 import Course from '../models/Course.js';
 import Session from '../models/Session.js';
 import AttendanceRecord from '../models/AttendanceRecord.js';
+import Review from '../models/Review.js';
 
 export async function seedInitialData() {
   const defaultUsers = [
@@ -132,5 +133,38 @@ export async function seedInitialData() {
         },
       ]);
     }
+  }
+
+  const reviewCount = await Review.countDocuments();
+  if (reviewCount === 0) {
+    await Review.insertMany([
+      {
+        course: 'CS309 – Web Development',
+        session: 'Session 9',
+        rating: 4,
+        comment: 'Great session, the QR check-in worked perfectly.',
+        author: 'Mohamed Ahmed (20231187)',
+        studentId: '20231187',
+        date: '19 Nov 2026',
+      },
+      {
+        course: 'CS301 – Web Basics',
+        session: 'Session 14',
+        rating: 5,
+        comment: 'Very smooth attendance process, no delays.',
+        author: 'Omar Ali (20231204)',
+        studentId: '20231204',
+        date: '18 Nov 2026',
+      },
+      {
+        course: 'CS305 – Database Systems',
+        session: 'Session 8',
+        rating: 4,
+        comment: 'Instant confirmation right after scanning the projector QR.',
+        author: 'Salma Reda (20231310)',
+        studentId: '20231310',
+        date: '14 Nov 2026',
+      },
+    ]);
   }
 }

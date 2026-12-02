@@ -35,6 +35,16 @@ const courseSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    hall: {
+      type: String,
+      trim: true,
+      default: 'Hall 4',
+    },
+    section: {
+      type: String,
+      trim: true,
+      default: 'Section 1',
+    },
     enrolledCount: {
       type: Number,
       default: 0,

@@ -18,6 +18,25 @@ const sessionSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    sessionType: {
+      type: String,
+      trim: true,
+      default: 'Lecture',
+    },
+    topic: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    hall: {
+      type: String,
+      trim: true,
+      default: 'Lecture Hall 4',
+    },
+    enrolledTotal: {
+      type: Number,
+      default: 60,
+    },
     date: {
       type: String,
       required: true,

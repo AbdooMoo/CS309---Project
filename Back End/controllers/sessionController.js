@@ -23,19 +23,39 @@ export async function getSessionById(req, res) {
 
 export async function createSession(req, res) {
   try {
-    const { courseCode, courseName, instructorName, date, startTime, qrToken, expiresAt, status } = req.body;
+    const {
+      courseCode,
+      courseName,
+      instructorName,
+      sessionType,
+      topic,
+      hall,
+      enrolledTotal,
+      date,
+      startTime,
+      qrToken,
+      expiresAt,
+      status,
+    } = req.body;
 
     if (!courseCode || !courseName || !date || !startTime) {
       return res.status(400).json({ message: 'Course code, name, date, and start time are required.' });
     }
 
+    const generatedToken =
+      qrToken || `CU-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+
     const session = await Session.create({
       courseCode,
       courseName,
       instructorName,
+      sessionType,
+      topic,
+      hall,
+      enrolledTotal,
       date,
       startTime,
-      qrToken,
+      qrToken: generatedToken,
       expiresAt,
       status,
     });

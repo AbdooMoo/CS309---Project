@@ -31,7 +31,7 @@ const attendanceRecordSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['Present', 'Late', 'Absent'],
+      enum: ['Present', 'Late', 'Excused', 'Absent'],
       default: 'Present',
     },
     verificationMethod: {

@@ -1,4 +1,6 @@
+import mongoose from 'mongoose';
 import AttendanceRecord from '../models/AttendanceRecord.js';
+import Session from '../models/Session.js';
 
 export async function getRecords(req, res) {
   try {
@@ -38,6 +40,68 @@ export async function createRecord(req, res) {
     });
 
     return res.status(201).json(record);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+}
+
+export async function checkInByQr(req, res) {
+  try {
+    const { sessionId, qrToken, studentId, studentName, studentEmail } = req.body;
+
+    if (!studentId || !studentName) {
+      return res.status(400).json({ message: 'Student ID and name are required.' });
+    }
+
+    if (!sessionId && !qrToken) {
+      return res.status(400).json({ message: 'Session ID or QR token is required.' });
+    }
+
+    let session = null;
+    if (sessionId && mongoose.Types.ObjectId.isValid(sessionId)) {
+      session = await Session.findById(sessionId);
+    }
+
+    if (!session && qrToken) {
+      const normalized = String(qrToken).trim().toUpperCase();
+      session = await Session.findOne({ qrToken: normalized });
+    }
+
+    if (!session) {
+      return res.status(404).json({ message: 'Attendance session not found or code is invalid.' });
+    }
+
+    if (session.status !== 'Live') {
+      return res.status(400).json({ message: 'This attendance session is no longer active.' });
+    }
+
+    const duplicate = await AttendanceRecord.findOne({
+      sessionId: session._id,
+      studentId: String(studentId).trim(),
+    });
+    if (duplicate) {
+      return res.status(409).json({
+        message: 'You have already checked in to this session.',
+        record: duplicate,
+        session,
+      });
+    }
+
+    const record = await AttendanceRecord.create({
+      sessionId: session._id,
+      courseCode: session.courseCode,
+      studentId: String(studentId).trim(),
+      studentName: String(studentName).trim(),
+      studentEmail: studentEmail || '',
+      status: 'Present',
+      verificationMethod: 'QR Scan',
+    });
+
+    return res.status(201).json({
+      message: `Attendance recorded for ${session.courseCode}.`,
+      record,
+      session,
+    });
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
