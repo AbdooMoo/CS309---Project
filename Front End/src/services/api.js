@@ -104,6 +104,7 @@ export const authApi = {
 export const usersApi = {
   getAll: () => apiRequest('/users'),
   getById: (id) => apiRequest(`/users/${id}`),
+  getByCode: (universityId) => apiRequest(`/users/by-code/${encodeURIComponent(universityId)}`),
   create: (payload) =>
     apiRequest('/users/register', {
       method: 'POST',

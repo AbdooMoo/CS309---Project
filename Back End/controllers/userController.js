@@ -186,6 +186,19 @@ export async function getUserById(req, res) {
   }
 }
 
+export async function getUserByCode(req, res) {
+  try {
+    const code = String(req.params.universityId || '').trim();
+    const user = await User.findOne({ universityId: code }).select('-password');
+    if (!user) {
+      return res.status(404).json({ message: 'Student not found with this ID.' });
+    }
+    return res.status(200).json(user);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+}
+
 export async function updateUserProfile(req, res) {
   try {
     const updates = { ...req.body };

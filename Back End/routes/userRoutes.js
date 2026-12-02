@@ -5,6 +5,7 @@ import {
   loginUser,
   getAllUsers,
   getUserById,
+  getUserByCode,
   updateUserProfile,
   deleteUser,
 } from '../controllers/userController.js';
@@ -15,6 +16,7 @@ router.post('/register', registerUser);
 router.post('/verify', verifyUserEmail);
 router.post('/login', loginUser);
 router.get('/', getAllUsers);
+router.get('/by-code/:universityId', getUserByCode);
 router.get('/:id', getUserById);
 router.put('/:id', updateUserProfile);
 router.delete('/:id', deleteUser);
