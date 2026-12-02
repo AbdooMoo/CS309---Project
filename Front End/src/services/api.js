@@ -103,7 +103,8 @@ export const authApi = {
 
 export const usersApi = {
   getAll: () => apiRequest('/users'),
-  getById: (id) => apiRequest(`/users/${id}`),
+  getById: (id, email) =>
+    apiRequest(`/users/${id}${email ? `?email=${encodeURIComponent(email)}` : ''}`),
   getByCode: (universityId) => apiRequest(`/users/by-code/${encodeURIComponent(universityId)}`),
   create: (payload) =>
     apiRequest('/users/register', {
@@ -115,15 +116,17 @@ export const usersApi = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
-  enrollCourse: (id, courseCode) =>
+  enrollCourse: (id, courseCode, userMeta = {}) =>
     apiRequest(`/users/${id}/enroll`, {
       method: 'POST',
-      body: JSON.stringify({ courseCode }),
+      body: JSON.stringify({ courseCode, ...userMeta }),
     }),
-  unenrollCourse: (id, courseCode) =>
-    apiRequest(`/users/${id}/enroll/${encodeURIComponent(courseCode)}`, {
+  unenrollCourse: (id, courseCode, userMeta = {}) => {
+    const qs = userMeta?.email ? `?email=${encodeURIComponent(userMeta.email)}` : '';
+    return apiRequest(`/users/${id}/enroll/${encodeURIComponent(courseCode)}${qs}`, {
       method: 'DELETE',
-    }),
+    });
+  },
   remove: (id) =>
     apiRequest(`/users/${id}`, {
       method: 'DELETE',

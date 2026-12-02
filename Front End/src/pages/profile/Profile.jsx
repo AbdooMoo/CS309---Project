@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { coursesApi, sessionsApi, attendanceApi, reviewsApi, usersApi } from '../../services/api';
+import { authApi, coursesApi, sessionsApi, attendanceApi, reviewsApi, usersApi } from '../../services/api';
 import './Profile.css';
 
 const COURSES_DATA = [
@@ -221,11 +221,23 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const department = user?.department || 'Computer Science';
   const academicLevel = user?.academicYear || '3rd Academic Level';
 
+  const fetchCanonicalUser = useCallback(async () => {
+    const id = user?._id;
+    const isMongoId = typeof id === 'string' && /^[a-f\d]{24}$/i.test(id);
+    if (isMongoId) {
+      return usersApi.getById(id, user?.email);
+    }
+    if (user?.email) {
+      const res = await authApi.login({ email: user.email });
+      return res?.user || null;
+    }
+    return null;
+  }, [user?._id, user?.email]);
+
   useEffect(() => {
     let active = true;
-    if (!user?._id) return undefined;
-    usersApi
-      .getById(user._id)
+    if (!user?._id && !user?.email) return undefined;
+    fetchCanonicalUser()
       .then((freshUser) => {
         if (!active || !freshUser) return;
         updateUser(freshUser);
@@ -241,7 +253,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
     return () => {
       active = false;
     };
-  }, [user?._id]);
+  }, [user?._id, user?.email, fetchCanonicalUser]);
 
   const loadStudentData = useCallback(async () => {
     try {
@@ -250,7 +262,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
         sessionsApi.getAll(),
         attendanceApi.getAll(`?studentId=${encodeURIComponent(studentId)}`),
         reviewsApi.getAll(),
-        user?._id ? usersApi.getById(user._id).catch(() => null) : Promise.resolve(null),
+        user?._id || user?.email ? fetchCanonicalUser().catch(() => null) : Promise.resolve(null),
       ]);
 
       if (freshUser) {
@@ -264,6 +276,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
           JSON.stringify(prev) === JSON.stringify(nextFavs) ? prev : nextFavs
         );
         if (
+          freshUser._id !== user?._id ||
           JSON.stringify(nextCodes) !== JSON.stringify(prevCodes) ||
           JSON.stringify(nextDates) !== JSON.stringify(prevDates) ||
           JSON.stringify(nextFavs) !== JSON.stringify(prevFavs)
@@ -399,16 +412,24 @@ export default function Profile({ onNavigateHome, onLogout }) {
     } catch {
       return;
     }
-  }, [studentId, allMarkedRead, user?._id, user?.enrolledCourses, updateUser]);
+  }, [studentId, allMarkedRead, user?._id, user?.email, user?.enrolledCourses, fetchCanonicalUser, updateUser]);
 
   const handleToggleCourseEnrollment = async (courseCode, isCurrentlyEnrolled) => {
-    if (!user?._id || !courseCode || enrollBusyCode) return;
+    if ((!user?._id && !user?.email) || !courseCode || enrollBusyCode) return;
     setEnrollBusyCode(courseCode);
     setEnrollFeedback('');
+    const userMeta = {
+      email: user?.email,
+      universityId: user?.universityId,
+      fullName: user?.fullName,
+      role: user?.role,
+      department: user?.department,
+      academicYear: user?.academicYear,
+    };
     try {
       const updated = isCurrentlyEnrolled
-        ? await usersApi.unenrollCourse(user._id, courseCode)
-        : await usersApi.enrollCourse(user._id, courseCode);
+        ? await usersApi.unenrollCourse(user._id || 'pending', courseCode, userMeta)
+        : await usersApi.enrollCourse(user._id || 'pending', courseCode, userMeta);
       updateUser(updated);
       if (isCurrentlyEnrolled) {
         setFavoriteCourses((prev) =>
@@ -537,9 +558,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
       reader.onload = async (evt) => {
         const dataUrl = evt.target.result;
         setPhotoPreview(dataUrl);
-        if (user?._id) {
+        if (user?._id || user?.email) {
           try {
-            const updated = await usersApi.update(user._id, { profilePicture: dataUrl });
+            const updated = await usersApi.update(user._id || 'pending', {
+              profilePicture: dataUrl,
+              email: user?.email,
+              universityId: user?.universityId,
+            });
             updateUser(updated);
             setProfileSavedMsg('Profile photo updated.');
           } catch {
@@ -554,9 +579,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     setProfileSavedMsg('');
-    if (user?._id) {
+    if (user?._id || user?.email) {
       try {
-        const updated = await usersApi.update(user._id, profileForm);
+        const updated = await usersApi.update(user._id || 'pending', {
+          ...profileForm,
+          email: user?.email,
+          universityId: user?.universityId,
+        });
         updateUser(updated);
         setProfileSavedMsg('Profile changes saved to database.');
       } catch (error) {
@@ -584,9 +613,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
 
   const saveFavoriteCourses = async (nextList) => {
     setFavoriteCourses(nextList);
-    if (!user?._id) return;
+    if (!user?._id && !user?.email) return;
     try {
-      const updated = await usersApi.update(user._id, { favoriteCourses: nextList });
+      const updated = await usersApi.update(user._id || 'pending', {
+        favoriteCourses: nextList,
+        email: user?.email,
+        universityId: user?.universityId,
+      });
       if (updated) {
         updateUser(updated);
       }

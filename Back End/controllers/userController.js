@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import User from '../models/User.js';
 import Course from '../models/Course.js';
 import AttendanceRecord from '../models/AttendanceRecord.js';
@@ -176,13 +177,69 @@ export async function getAllUsers(req, res) {
   }
 }
 
+async function resolveUserByIdOrMeta(idParam, meta = {}) {
+  const rawId = String(idParam || '').trim();
+  if (mongoose.Types.ObjectId.isValid(rawId)) {
+    const byId = await User.findById(rawId);
+    if (byId) return byId;
+  }
+
+  const cleanEmail = String(meta?.email || '').toLowerCase().trim();
+  if (cleanEmail) {
+    const byEmail = await User.findOne({ email: cleanEmail });
+    if (byEmail) return byEmail;
+  }
+
+  const cleanUniId = String(meta?.universityId || '').trim();
+  if (cleanUniId && !cleanEmail) {
+    const byUniId = await User.findOne({ universityId: cleanUniId });
+    if (byUniId) return byUniId;
+  }
+
+  if (meta?.createIfMissing && cleanEmail) {
+    const role =
+      meta.role ||
+      (cleanEmail.includes('admin')
+        ? 'admin'
+        : cleanEmail.includes('dr.') || cleanEmail.includes('instructor')
+          ? 'instructor'
+          : 'student');
+    const namePart = cleanEmail.split('@')[0].replace(/[._-]/g, ' ');
+    const formattedName =
+      meta.fullName ||
+      namePart
+        .split(' ')
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ') ||
+      'Student User';
+
+    return User.create({
+      fullName: formattedName,
+      email: cleanEmail,
+      password: meta.password || 'Student#2026',
+      role,
+      universityId: cleanUniId || '2023' + Math.floor(1000 + Math.random() * 9000),
+      department: meta.department || 'Computer Science',
+      academicYear: meta.academicYear || '3rd Year (Junior)',
+      isVerified: true,
+      status: 'Active',
+    });
+  }
+
+  return null;
+}
+
 export async function getUserById(req, res) {
   try {
-    const user = await User.findById(req.params.id).select('-password');
-    if (!user) {
+    const resolved = await resolveUserByIdOrMeta(req.params.id, {
+      email: req.query?.email,
+      universityId: req.query?.universityId,
+    });
+    if (!resolved) {
       return res.status(404).json({ message: 'User not found.' });
     }
-    return res.status(200).json(user);
+    return res.status(200).json(sanitizeUserDoc(resolved));
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -204,6 +261,7 @@ export async function getUserByCode(req, res) {
 export async function updateUserProfile(req, res) {
   try {
     const updates = { ...req.body };
+    delete updates._id;
     if (!updates.password) {
       delete updates.password;
     }
@@ -226,7 +284,21 @@ export async function updateUserProfile(req, res) {
       );
     }
 
-    const user = await User.findByIdAndUpdate(req.params.id, updates, {
+    const existing = await resolveUserByIdOrMeta(req.params.id, {
+      email: updates.email || req.query?.email,
+      universityId: updates.universityId || req.query?.universityId,
+      fullName: updates.fullName,
+      role: updates.role,
+      department: updates.department,
+      academicYear: updates.academicYear,
+      createIfMissing: Boolean(updates.email || req.query?.email),
+    });
+
+    if (!existing) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    const user = await User.findByIdAndUpdate(existing._id, updates, {
       new: true,
       runValidators: true,
     }).select('-password');
@@ -279,7 +351,15 @@ export async function enrollUserCourse(req, res) {
       return res.status(404).json({ message: 'Course not found.' });
     }
 
-    const user = await User.findById(req.params.id);
+    const user = await resolveUserByIdOrMeta(req.params.id, {
+      email: req.body?.email || req.query?.email,
+      universityId: req.body?.universityId || req.query?.universityId,
+      fullName: req.body?.fullName,
+      role: req.body?.role,
+      department: req.body?.department,
+      academicYear: req.body?.academicYear,
+      createIfMissing: Boolean(req.body?.email || req.query?.email),
+    });
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
@@ -313,7 +393,15 @@ export async function unenrollUserCourse(req, res) {
       return res.status(400).json({ message: 'Course code is required.' });
     }
 
-    const user = await User.findById(req.params.id);
+    const user = await resolveUserByIdOrMeta(req.params.id, {
+      email: req.body?.email || req.query?.email,
+      universityId: req.body?.universityId || req.query?.universityId,
+      fullName: req.body?.fullName,
+      role: req.body?.role,
+      department: req.body?.department,
+      academicYear: req.body?.academicYear,
+      createIfMissing: Boolean(req.body?.email || req.query?.email),
+    });
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
@@ -339,6 +427,9 @@ export async function unenrollUserCourse(req, res) {
 
 export async function deleteUser(req, res) {
   try {
+    if (!mongoose.Types.ObjectId.isValid(String(req.params.id || '').trim())) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
     const user = await User.findByIdAndDelete(req.params.id);
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
