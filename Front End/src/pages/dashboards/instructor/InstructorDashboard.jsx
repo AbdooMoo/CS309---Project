@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, CalendarDays, ClipboardCheck, LogOut, Menu, QrCode, User, Users, X } from 'lucide-react';
 import './InstructorDashboard.css';
 import { useAuth } from '../../../context/AuthContext';
+import { coursesApi, sessionsApi, attendanceApi, usersApi } from '../../../services/api';
 import InstructorCourses from './InstructorCourses';
 import InstructorSessions from './InstructorSessions';
 import InstructorStudents from './InstructorStudents';
@@ -36,6 +37,70 @@ const headings = {
   profile: ['Faculty', 'My profile'],
 };
 
+function mapCourse(c) {
+  return {
+    id: c._id || c.id || c.code,
+    code: c.code,
+    name: c.name,
+    section: c.section || 'Section 1',
+    level: 'Level 3',
+    semester: 'Fall 2026',
+    creditHours: 3,
+    department: c.department || 'Computer Science',
+    enrolledCount: c.enrolledCount || 45,
+    attendanceRate: 88,
+    schedule: c.schedule || 'Sun · 10:00 AM',
+    hall: c.hall || 'Hall 4',
+    status: 'Active',
+    hasLiveSession: false,
+  };
+}
+
+function mapSession(s, allRecords) {
+  const sid = String(s._id || s.id);
+  const matching = allRecords.filter((r) => String(r.sessionId) === sid);
+  const enrolled = s.enrolledTotal || 60;
+  const presentCount = matching.filter((r) => r.status === 'Present' || r.status === 'Late').length;
+  return {
+    id: sid,
+    courseCode: s.courseCode,
+    courseName: s.courseName,
+    sessionType: s.sessionType || 'Lecture',
+    topic: s.topic || s.sessionType || 'Lecture',
+    date: s.date,
+    time: s.startTime || s.time || '10:00 AM',
+    hall: s.hall || 'Lecture Hall 4',
+    enrolledTotal: enrolled,
+    presentCount,
+    absentCount: Math.max(0, enrolled - presentCount),
+    excusedCount: matching.filter((r) => r.status === 'Excused').length,
+    attendanceRate: enrolled > 0 ? Math.round((presentCount / enrolled) * 100) : 0,
+    status: s.status || 'Live',
+    qrEnabled: true,
+    qrToken: s.qrToken || '',
+    expiresInSeconds: 180,
+    dynamicRefreshSeconds: 15,
+  };
+}
+
+function mapRecord(r) {
+  const dt = r.checkedInAt ? new Date(r.checkedInAt) : new Date();
+  return {
+    id: r._id || r.id,
+    sessionId: String(r.sessionId || ''),
+    studentName: r.studentName,
+    academicId: r.studentId,
+    studentEmail: r.studentEmail || '',
+    courseCode: r.courseCode,
+    sessionType: 'Lecture',
+    date: dt.toISOString().slice(0, 10),
+    time: dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    status: r.status || 'Present',
+    verificationMethod: r.verificationMethod || 'QR Scan',
+    notes: r.verificationMethod || 'QR Scan',
+  };
+}
+
 function Brand() {
   return (
     <Link className="brand instructor-brand" to="/" aria-label="UniTrack home">
@@ -55,6 +120,7 @@ export default function InstructorDashboard({ onLogout }) {
   const [courses, setCourses] = useState(INITIAL_COURSES);
   const [sessions, setSessions] = useState(INITIAL_SESSIONS);
   const [records, setRecords] = useState(INITIAL_RECORDS);
+  const [students, setStudents] = useState(INITIAL_STUDENTS);
   const [projectingSession, setProjectingSession] = useState(null);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [newSessionCourse, setNewSessionCourse] = useState('');
@@ -63,28 +129,143 @@ export default function InstructorDashboard({ onLogout }) {
   const [showLogout, setShowLogout] = useState(false);
   const [studentCourseFilter, setStudentCourseFilter] = useState('All');
 
+  const syncFromServer = useCallback(async () => {
+    try {
+      const [dbCourses, dbSessions, dbRecords, dbUsers] = await Promise.all([
+        coursesApi.getAll(),
+        sessionsApi.getAll(),
+        attendanceApi.getAll(),
+        usersApi.getAll(),
+      ]);
+
+      const mappedRecords = Array.isArray(dbRecords) ? dbRecords.map(mapRecord) : [];
+      if (Array.isArray(dbRecords)) {
+        setRecords(mappedRecords);
+      }
+
+      if (Array.isArray(dbCourses) && dbCourses.length > 0) {
+        setCourses(dbCourses.map(mapCourse));
+      }
+
+      if (Array.isArray(dbSessions)) {
+        const mappedSessions = dbSessions.map((s) => mapSession(s, dbRecords || []));
+        setSessions(mappedSessions);
+        setProjectingSession((current) => {
+          if (!current) return null;
+          const updated = mappedSessions.find((item) => item.id === current.id);
+          return updated ? { ...current, ...updated } : current;
+        });
+      }
+
+      if (Array.isArray(dbUsers)) {
+        const studentUsers = dbUsers
+          .filter((u) => u.role === 'student')
+          .map((u, idx) => ({
+            id: u._id || `STU-${idx}`,
+            name: u.fullName,
+            academicId: u.universityId || '20230000',
+            email: u.email,
+            department: u.department || 'Computer Science',
+            level: u.academicYear || '3rd Year',
+            courses: (dbCourses || []).map((c) => c.code),
+            attendanceRate: 90,
+            presentCount: mappedRecords.filter((r) => r.academicId === u.universityId && r.status === 'Present').length,
+            absentCount: mappedRecords.filter((r) => r.academicId === u.universityId && r.status === 'Absent').length,
+            status: u.status || 'Active',
+          }));
+        if (studentUsers.length > 0) {
+          setStudents(studentUsers);
+        }
+      }
+    } catch {
+      return;
+    }
+  }, []);
+
+  useEffect(() => {
+    syncFromServer();
+    const timer = window.setInterval(syncFromServer, 3000);
+    return () => window.clearInterval(timer);
+  }, [syncFromServer]);
+
   const startSession = (courseCode = '') => {
     setNewSessionCourse(courseCode);
     setShowNewSession(true);
   };
 
-  const addSession = (session) => {
-    setSessions((current) => [session, ...current]);
-    setProjectingSession(session);
+  const addCourse = async (course) => {
+    try {
+      const created = await coursesApi.create({
+        code: course.code,
+        name: course.name,
+        department: course.department,
+        instructorName: user?.fullName || 'Instructor',
+        instructorEmail: user?.email || '',
+        schedule: course.schedule,
+        hall: course.hall,
+        section: course.section,
+        enrolledCount: course.enrolledCount,
+      });
+      const mapped = mapCourse(created);
+      setCourses((current) => [mapped, ...current]);
+    } catch {
+      setCourses((current) => [...current, course]);
+    }
   };
 
-  const updateSession = (updatedSession) => {
-    setSessions((current) => current.map((session) => (
-      session.id === updatedSession.id ? updatedSession : session
-    )));
+  const addSession = async (session) => {
+    try {
+      const created = await sessionsApi.create({
+        courseCode: session.courseCode,
+        courseName: session.courseName,
+        instructorName: user?.fullName || 'Instructor',
+        sessionType: session.sessionType,
+        topic: session.topic,
+        hall: session.hall,
+        enrolledTotal: session.enrolledTotal,
+        date: session.date,
+        startTime: session.time,
+        status: 'Live',
+      });
+      const mapped = mapSession(created, records);
+      setSessions((current) => [mapped, ...current]);
+      setProjectingSession(mapped);
+    } catch {
+      setSessions((current) => [session, ...current]);
+      setProjectingSession(session);
+    }
   };
 
-  const updateRecord = (recordId, status) => {
-    setRecords((current) => current.map((record) => (
-      record.id === recordId
-        ? { ...record, status, verificationMethod: 'Instructor update' }
-        : record
-    )));
+  const updateSession = async (updatedSession) => {
+    const nextStatus = updatedSession.status === 'Completed' ? 'Closed' : updatedSession.status;
+    setSessions((current) =>
+      current.map((session) =>
+        session.id === updatedSession.id ? { ...updatedSession, status: nextStatus } : session
+      )
+    );
+    try {
+      await sessionsApi.update(updatedSession.id, { status: nextStatus });
+    } catch {
+      return;
+    }
+  };
+
+  const updateRecord = async (recordId, status) => {
+    setRecords((current) =>
+      current.map((record) =>
+        record.id === recordId
+          ? { ...record, status, verificationMethod: 'Instructor update', notes: 'Instructor update' }
+          : record
+      )
+    );
+    try {
+      await attendanceApi.update(recordId, {
+        status,
+        verificationMethod: 'Instructor update',
+      });
+    } catch {
+      return;
+    }
   };
 
   const navigateToStudents = (courseCode = 'All') => {
@@ -198,7 +379,7 @@ export default function InstructorDashboard({ onLogout }) {
         )}
         {activeSection === 'students' && (
           <InstructorStudents
-            students={INITIAL_STUDENTS}
+            students={students}
             courses={courses}
             initialCourseFilter={studentCourseFilter}
             onSelectStudent={setSelectedStudent}
@@ -225,12 +406,14 @@ export default function InstructorDashboard({ onLogout }) {
       {showNewCourse && (
         <NewCourseModal
           onClose={() => setShowNewCourse(false)}
-          onCourseCreated={(course) => setCourses((current) => [...current, course])}
+          onCourseCreated={addCourse}
         />
       )}
       {projectingSession && (
         <LiveQRModal
           session={projectingSession}
+          sessionRecords={records.filter((r) => String(r.sessionId) === String(projectingSession.id))}
+          onRecordAdded={syncFromServer}
           onClose={() => setProjectingSession(null)}
           onSessionUpdated={updateSession}
         />

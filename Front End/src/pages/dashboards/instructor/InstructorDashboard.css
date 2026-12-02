@@ -597,6 +597,54 @@
   margin-top: 16px;
 }
 
+.live-checkin-feed {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fdfbf8;
+}
+
+.live-checkin-empty {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.live-checkin-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 140px;
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+}
+
+.live-checkin-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.live-checkin-time {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.live-checkin-note {
+  margin: 0;
+  color: var(--wine);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 @media (max-width: 900px) {
   .instructor-header-inner {
     width: calc(100% - 40px);
