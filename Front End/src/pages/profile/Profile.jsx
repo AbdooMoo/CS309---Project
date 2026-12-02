@@ -150,6 +150,30 @@ function computeStudentEnrollmentAttendance({
   };
 }
 
+function requestBrowserLocationAccess() {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    };
+    try {
+      navigator.geolocation.getCurrentPosition(done, done, {
+        enableHighAccuracy: false,
+        timeout: 10000,
+        maximumAge: 60000,
+      });
+    } catch {
+      done();
+    }
+  });
+}
+
 export default function Profile({ onNavigateHome, onLogout }) {
   const { user, logout, updateUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -412,6 +436,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const performQrCheckIn = useCallback(async ({ sessionId, qrToken }) => {
     setScanStatus('scanning');
     setScanMessage('');
+    await requestBrowserLocationAccess();
     try {
       const result = await attendanceApi.checkIn({
         sessionId,
