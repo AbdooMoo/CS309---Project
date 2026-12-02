@@ -200,17 +200,51 @@ export default function InstructorDashboard({ onLogout }) {
           ? u.enrolledCourses.map((x) => String(x || '').trim().toUpperCase()).filter(Boolean)
           : [];
         const userEnrolledSet = new Set(userEnrolled);
-        const userSessionsCount = sessionsArr.filter((s) =>
-          userEnrolledSet.has(String(s.courseCode || '').trim().toUpperCase())
-        ).length;
-        const stuRecords = mappedRecords.filter(
-          (r) =>
-            r.academicId === u.universityId &&
-            userEnrolledSet.has(String(r.courseCode || '').trim().toUpperCase())
-        );
-        const attendedSessions = stuRecords.filter((r) => r.status === 'Present' || r.status === 'Late').length;
-        const excusedSessions = stuRecords.filter((r) => r.status === 'Excused').length;
-        const explicitAbsent = stuRecords.filter((r) => r.status === 'Absent').length;
+        const enrollmentDates =
+          u.enrollmentDates && typeof u.enrollmentDates === 'object' ? u.enrollmentDates : {};
+        const getEnrolledAtMs = (code) => {
+          const raw = enrollmentDates[code];
+          if (!raw) return 0;
+          const ms = new Date(raw).getTime();
+          return Number.isFinite(ms) ? ms : 0;
+        };
+
+        const rawStuRecords = recordsArr.filter((r) => {
+          if (r.studentId !== u.universityId) return false;
+          const code = String(r.courseCode || '').trim().toUpperCase();
+          if (!userEnrolledSet.has(code)) return false;
+          if (r.status === 'Absent') {
+            const enrolledAtMs = getEnrolledAtMs(code);
+            const recMs = r.checkedInAt ? new Date(r.checkedInAt).getTime() : 0;
+            if (enrolledAtMs > 0 && recMs > 0 && recMs < enrolledAtMs) return false;
+          }
+          return true;
+        });
+
+        const recBySid = new Map();
+        rawStuRecords.forEach((r) => {
+          const sid = String(r.sessionId || '');
+          if (sid) recBySid.set(sid, r);
+        });
+
+        const userSessionsCount = sessionsArr.filter((s) => {
+          const code = String(s.courseCode || '').trim().toUpperCase();
+          if (!userEnrolledSet.has(code)) return false;
+          const sid = String(s._id || s.id || '');
+          const rec = recBySid.get(sid);
+          const enrolledAtMs = getEnrolledAtMs(code);
+          const sessionMs = s.createdAt ? new Date(s.createdAt).getTime() : 0;
+          if (rec) {
+            if (rec.status !== 'Absent') return true;
+            return !enrolledAtMs || !sessionMs || sessionMs >= enrolledAtMs;
+          }
+          if (s.status === 'Live') return false;
+          return !enrolledAtMs || !sessionMs || sessionMs >= enrolledAtMs;
+        }).length;
+
+        const attendedSessions = rawStuRecords.filter((r) => r.status === 'Present' || r.status === 'Late').length;
+        const excusedSessions = rawStuRecords.filter((r) => r.status === 'Excused').length;
+        const explicitAbsent = rawStuRecords.filter((r) => r.status === 'Absent').length;
         const absentSessions = Math.max(explicitAbsent, Math.max(0, userSessionsCount - attendedSessions - excusedSessions));
         const overallAttendance =
           userSessionsCount > 0 ? Math.min(100, Math.round((attendedSessions / userSessionsCount) * 100)) : 0;

@@ -1,5 +1,6 @@
 import User from '../models/User.js';
 import Course from '../models/Course.js';
+import AttendanceRecord from '../models/AttendanceRecord.js';
 
 export async function registerUser(req, res) {
   try {
@@ -238,6 +239,25 @@ async function syncCourseEnrolledCount(courseCode) {
   await Course.findOneAndUpdate({ code: courseCode }, { enrolledCount });
 }
 
+async function clearPriorAbsences(studentId, courseCode) {
+  const cleanStudentId = String(studentId || '').trim();
+  if (!cleanStudentId || !courseCode) return;
+  await AttendanceRecord.deleteMany({
+    studentId: cleanStudentId,
+    courseCode,
+    status: 'Absent',
+  });
+}
+
+function sanitizeUserDoc(user) {
+  const obj = user.toObject();
+  delete obj.password;
+  if (user.enrollmentDates instanceof Map) {
+    obj.enrollmentDates = Object.fromEntries(user.enrollmentDates.entries());
+  }
+  return obj;
+}
+
 export async function enrollUserCourse(req, res) {
   try {
     const courseCode = String(req.body?.courseCode || '').trim().toUpperCase();
@@ -250,18 +270,28 @@ export async function enrollUserCourse(req, res) {
       return res.status(404).json({ message: 'Course not found.' });
     }
 
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
-      { $addToSet: { enrolledCourses: courseCode } },
-      { new: true, runValidators: true }
-    ).select('-password');
-
+    const user = await User.findById(req.params.id);
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
 
+    await clearPriorAbsences(user.universityId, courseCode);
+
+    const existing = Array.isArray(user.enrolledCourses) ? user.enrolledCourses : [];
+    const alreadyEnrolled = existing.includes(courseCode);
+    if (!alreadyEnrolled) {
+      user.enrolledCourses = [...existing, courseCode];
+    }
+    if (!user.enrollmentDates) {
+      user.enrollmentDates = new Map();
+    }
+    if (!alreadyEnrolled || !user.enrollmentDates.get(courseCode)) {
+      user.enrollmentDates.set(courseCode, new Date());
+    }
+
+    await user.save();
     await syncCourseEnrolledCount(courseCode);
-    return res.status(200).json(user);
+    return res.status(200).json(sanitizeUserDoc(user));
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -274,18 +304,22 @@ export async function unenrollUserCourse(req, res) {
       return res.status(400).json({ message: 'Course code is required.' });
     }
 
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
-      { $pull: { enrolledCourses: courseCode } },
-      { new: true, runValidators: true }
-    ).select('-password');
-
+    const user = await User.findById(req.params.id);
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
 
+    user.enrolledCourses = (Array.isArray(user.enrolledCourses) ? user.enrolledCourses : []).filter(
+      (code) => String(code || '').trim().toUpperCase() !== courseCode
+    );
+    if (user.enrollmentDates instanceof Map) {
+      user.enrollmentDates.delete(courseCode);
+    }
+
+    await clearPriorAbsences(user.universityId, courseCode);
+    await user.save();
     await syncCourseEnrolledCount(courseCode);
-    return res.status(200).json(user);
+    return res.status(200).json(sanitizeUserDoc(user));
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }

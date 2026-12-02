@@ -71,6 +71,11 @@ const userSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    enrollmentDates: {
+      type: Map,
+      of: Date,
+      default: {},
+    },
     status: {
       type: String,
       enum: ['Active', 'Inactive'],

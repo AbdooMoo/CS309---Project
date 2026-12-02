@@ -88,6 +88,68 @@ const NAV_ITEMS = [
   { key: 'settings', label: 'Settings' },
 ];
 
+function computeStudentEnrollmentAttendance({
+  enrolledCodes,
+  enrollmentDates,
+  sessionsArr,
+  recordsArr,
+}) {
+  const enrolledSet = new Set(
+    (Array.isArray(enrolledCodes) ? enrolledCodes : [])
+      .map((c) => String(c || '').trim().toUpperCase())
+      .filter(Boolean)
+  );
+  const datesMap = enrollmentDates && typeof enrollmentDates === 'object' ? enrollmentDates : {};
+
+  const getEnrolledAtMs = (code) => {
+    const raw = datesMap[code];
+    if (!raw) return 0;
+    const ms = new Date(raw).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  };
+
+  const enrolledRecords = recordsArr.filter((r) => {
+    const code = String(r.courseCode || '').trim().toUpperCase();
+    if (!enrolledSet.has(code)) return false;
+    if (r.status === 'Absent') {
+      const enrolledAtMs = getEnrolledAtMs(code);
+      const recordMs = r.checkedInAt ? new Date(r.checkedInAt).getTime() : 0;
+      if (enrolledAtMs > 0 && recordMs > 0 && recordMs < enrolledAtMs) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const recordBySessionId = new Map();
+  enrolledRecords.forEach((r) => {
+    const sid = String(r.sessionId || '');
+    if (sid) recordBySessionId.set(sid, r);
+  });
+
+  const countedSessions = sessionsArr.filter((s) => {
+    const code = String(s.courseCode || '').trim().toUpperCase();
+    if (!enrolledSet.has(code)) return false;
+    const sid = String(s._id || s.id || '');
+    const rec = recordBySessionId.get(sid);
+    const enrolledAtMs = getEnrolledAtMs(code);
+    const sessionMs = s.createdAt ? new Date(s.createdAt).getTime() : 0;
+    if (rec) {
+      if (rec.status !== 'Absent') return true;
+      return !enrolledAtMs || !sessionMs || sessionMs >= enrolledAtMs;
+    }
+    if (s.status === 'Live') return false;
+    return !enrolledAtMs || !sessionMs || sessionMs >= enrolledAtMs;
+  });
+
+  return {
+    enrolledSet,
+    enrolledRecords,
+    recordBySessionId,
+    countedSessions,
+  };
+}
+
 export default function Profile({ onNavigateHome, onLogout }) {
   const { user, logout, updateUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -167,7 +229,12 @@ export default function Profile({ onNavigateHome, onLogout }) {
       if (freshUser) {
         const nextCodes = Array.isArray(freshUser.enrolledCourses) ? freshUser.enrolledCourses : [];
         const prevCodes = Array.isArray(user?.enrolledCourses) ? user.enrolledCourses : [];
-        if (JSON.stringify(nextCodes) !== JSON.stringify(prevCodes)) {
+        const nextDates = freshUser.enrollmentDates || {};
+        const prevDates = user?.enrollmentDates || {};
+        if (
+          JSON.stringify(nextCodes) !== JSON.stringify(prevCodes) ||
+          JSON.stringify(nextDates) !== JSON.stringify(prevDates)
+        ) {
           updateUser(freshUser);
         }
       }
@@ -175,22 +242,38 @@ export default function Profile({ onNavigateHome, onLogout }) {
       const sessionsArr = Array.isArray(dbSessions) ? dbSessions : [];
       const recordsArr = Array.isArray(dbRecords) ? dbRecords : [];
       const coursesArr = Array.isArray(dbCourses) ? dbCourses : [];
-      const activeEnrolledCodes = new Set(
-        (Array.isArray(freshUser?.enrolledCourses)
-          ? freshUser.enrolledCourses
-          : Array.isArray(user?.enrolledCourses)
-            ? user.enrolledCourses
-            : []
-        ).map((code) => String(code || '').trim().toUpperCase())
-      );
+      const activeEnrolledList = Array.isArray(freshUser?.enrolledCourses)
+        ? freshUser.enrolledCourses
+        : Array.isArray(user?.enrolledCourses)
+          ? user.enrolledCourses
+          : [];
+      const activeEnrollmentDates =
+        freshUser?.enrollmentDates || user?.enrollmentDates || {};
+
+      const {
+        enrolledSet: activeEnrolledCodes,
+        enrolledRecords,
+        recordBySessionId,
+        countedSessions,
+      } = computeStudentEnrollmentAttendance({
+        enrolledCodes: activeEnrolledList,
+        enrollmentDates: activeEnrollmentDates,
+        sessionsArr,
+        recordsArr,
+      });
 
       setRawSessions(sessionsArr);
       setRawRecords(recordsArr);
 
       const mappedCourses = coursesArr.map((c) => {
-        const courseSessions = sessionsArr.filter((s) => s.courseCode === c.code);
+        const code = String(c.code || '').trim().toUpperCase();
+        const courseSessions = countedSessions.filter(
+          (s) => String(s.courseCode || '').trim().toUpperCase() === code
+        );
         const total = courseSessions.length;
-        const courseRecords = recordsArr.filter((r) => r.courseCode === c.code);
+        const courseRecords = enrolledRecords.filter(
+          (r) => String(r.courseCode || '').trim().toUpperCase() === code
+        );
         const attended = courseRecords.filter(
           (r) => r.status === 'Present' || r.status === 'Late'
         ).length;
@@ -231,24 +314,42 @@ export default function Profile({ onNavigateHome, onLogout }) {
         return active[0]?._id || '';
       });
 
-      const mappedHistory = recordsArr.map((r) => ({
+      const recordedRows = enrolledRecords.map((r) => ({
         course: r.courseCode,
         date: r.checkedInAt
           ? new Date(r.checkedInAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
           : 'Today',
         session: r.verificationMethod || 'QR Scan',
         status: r.status || 'Present',
+        sortMs: r.checkedInAt ? new Date(r.checkedInAt).getTime() : 0,
       }));
+      const missedClosedRows = countedSessions
+        .filter((s) => s.status !== 'Live' && !recordBySessionId.has(String(s._id || s.id || '')))
+        .map((s) => ({
+          course: s.courseCode,
+          date: s.createdAt
+            ? new Date(s.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+            : s.date || 'Recent',
+          session: s.topic || s.sessionType || 'Closed Session',
+          status: 'Absent',
+          sortMs: s.createdAt ? new Date(s.createdAt).getTime() : 0,
+        }));
+      const mappedHistory = [...recordedRows, ...missedClosedRows].sort(
+        (a, b) => b.sortMs - a.sortMs
+      );
       setAttendanceHistory(mappedHistory);
 
-      const liveNotifs = active.map((s) => ({
+      const enrolledLive = active.filter((s) =>
+        activeEnrolledCodes.has(String(s.courseCode || '').trim().toUpperCase())
+      );
+      const liveNotifs = enrolledLive.map((s) => ({
         type: 'session',
         title: `Live Session Open: ${s.courseCode}`,
         body: `${s.courseName} · ${s.hall || 'Hall 4'} (Code: ${s.qrToken})`,
         time: `${s.date} · ${s.startTime}`,
         read: allMarkedRead,
       }));
-      const recordNotifs = recordsArr.slice(0, 5).map((r) => ({
+      const recordNotifs = enrolledRecords.slice(0, 5).map((r) => ({
         type: 'success',
         title: `Attendance ${r.status}: ${r.courseCode}`,
         body: `Verified via ${r.verificationMethod || 'QR Scan'}`,
@@ -492,18 +593,21 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const enrolledCourseCodes = Array.isArray(user?.enrolledCourses)
     ? user.enrolledCourses.map((c) => String(c || '').trim().toUpperCase())
     : [];
-  const enrolledCourseSet = new Set(enrolledCourseCodes);
+  const {
+    enrolledSet: enrolledCourseSet,
+    enrolledRecords,
+    countedSessions: enrolledSessions,
+  } = computeStudentEnrollmentAttendance({
+    enrolledCodes: enrolledCourseCodes,
+    enrollmentDates: user?.enrollmentDates,
+    sessionsArr: rawSessions,
+    recordsArr: rawRecords,
+  });
   const coursesList = catalogCourses.filter((c) =>
     enrolledCourseSet.has(String(c.code || '').trim().toUpperCase())
   );
 
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const enrolledRecords = rawRecords.filter((r) =>
-    enrolledCourseSet.has(String(r.courseCode || '').trim().toUpperCase())
-  );
-  const enrolledSessions = rawSessions.filter((s) =>
-    enrolledCourseSet.has(String(s.courseCode || '').trim().toUpperCase())
-  );
   const totalAttended = enrolledRecords.filter(
     (r) => r.status === 'Present' || r.status === 'Late'
   ).length;
@@ -512,9 +616,15 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const totalAbsent = Math.max(0, totalLectures - totalAttended - totalExcused);
   const overallRate = totalLectures > 0 ? Math.min(100, Math.round((totalAttended / totalLectures) * 100)) : 0;
 
-  const filteredHistory = filterCourse === 'all'
+  const effectiveFilterCourse =
+    filterCourse === 'all' ||
+    enrolledCourseSet.has(String(filterCourse || '').trim().toUpperCase())
+      ? filterCourse
+      : 'all';
+
+  const filteredHistory = effectiveFilterCourse === 'all'
     ? attendanceHistory
-    : attendanceHistory.filter((r) => r.course.includes(filterCourse));
+    : attendanceHistory.filter((r) => r.course.includes(effectiveFilterCourse));
 
   const normalizedCourseSearch = courseSearch.trim().toLowerCase();
   const filteredDashboardCourses = normalizedCourseSearch
@@ -1076,7 +1186,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 <label className="sd-filter-label">Filter by Course:</label>
                 <select
                   className="sd-filter-select"
-                  value={filterCourse}
+                  value={effectiveFilterCourse}
                   onChange={(e) => setFilterCourse(e.target.value)}
                 >
                   <option value="all">All Courses</option>
