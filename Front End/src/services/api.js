@@ -157,9 +157,14 @@ export const sessionsApi = {
 };
 
 export const attendanceApi = {
-  getAll: () => apiRequest('/attendance'),
+  getAll: (query = '') => apiRequest(`/attendance${query}`),
   create: (payload) =>
     apiRequest('/attendance', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  checkIn: (payload) =>
+    apiRequest('/attendance/checkin', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -170,6 +175,19 @@ export const attendanceApi = {
     }),
   remove: (id) =>
     apiRequest(`/attendance/${id}`, {
+      method: 'DELETE',
+    }),
+};
+
+export const reviewsApi = {
+  getAll: () => apiRequest('/reviews'),
+  create: (payload) =>
+    apiRequest('/reviews', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  remove: (id) =>
+    apiRequest(`/reviews/${id}`, {
       method: 'DELETE',
     }),
 };
