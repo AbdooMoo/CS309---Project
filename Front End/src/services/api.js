@@ -115,6 +115,15 @@ export const usersApi = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+  enrollCourse: (id, courseCode) =>
+    apiRequest(`/users/${id}/enroll`, {
+      method: 'POST',
+      body: JSON.stringify({ courseCode }),
+    }),
+  unenrollCourse: (id, courseCode) =>
+    apiRequest(`/users/${id}/enroll/${encodeURIComponent(courseCode)}`, {
+      method: 'DELETE',
+    }),
   remove: (id) =>
     apiRequest(`/users/${id}`, {
       method: 'DELETE',

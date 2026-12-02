@@ -94,8 +94,10 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const navigate = useNavigate();
   const [activeView, setActiveView] = useState('dashboard');
   const [photoPreview, setPhotoPreview] = useState(user?.profilePicture || null);
-  const [coursesList, setCoursesList] = useState([]);
-  const [allSessionsCount, setAllSessionsCount] = useState(0);
+  const [catalogCourses, setCatalogCourses] = useState([]);
+  const [rawSessions, setRawSessions] = useState([]);
+  const [enrollBusyCode, setEnrollBusyCode] = useState('');
+  const [enrollFeedback, setEnrollFeedback] = useState('');
   const [liveSessions, setLiveSessions] = useState([]);
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [qrCodeInput, setQrCodeInput] = useState('');
@@ -154,18 +156,35 @@ export default function Profile({ onNavigateHome, onLogout }) {
 
   const loadStudentData = useCallback(async () => {
     try {
-      const [dbCourses, dbSessions, dbRecords, dbReviews] = await Promise.all([
+      const [dbCourses, dbSessions, dbRecords, dbReviews, freshUser] = await Promise.all([
         coursesApi.getAll(),
         sessionsApi.getAll(),
         attendanceApi.getAll(`?studentId=${encodeURIComponent(studentId)}`),
         reviewsApi.getAll(),
+        user?._id ? usersApi.getById(user._id).catch(() => null) : Promise.resolve(null),
       ]);
+
+      if (freshUser) {
+        const nextCodes = Array.isArray(freshUser.enrolledCourses) ? freshUser.enrolledCourses : [];
+        const prevCodes = Array.isArray(user?.enrolledCourses) ? user.enrolledCourses : [];
+        if (JSON.stringify(nextCodes) !== JSON.stringify(prevCodes)) {
+          updateUser(freshUser);
+        }
+      }
 
       const sessionsArr = Array.isArray(dbSessions) ? dbSessions : [];
       const recordsArr = Array.isArray(dbRecords) ? dbRecords : [];
       const coursesArr = Array.isArray(dbCourses) ? dbCourses : [];
+      const activeEnrolledCodes = new Set(
+        (Array.isArray(freshUser?.enrolledCourses)
+          ? freshUser.enrolledCourses
+          : Array.isArray(user?.enrolledCourses)
+            ? user.enrolledCourses
+            : []
+        ).map((code) => String(code || '').trim().toUpperCase())
+      );
 
-      setAllSessionsCount(sessionsArr.length);
+      setRawSessions(sessionsArr);
       setRawRecords(recordsArr);
 
       const mappedCourses = coursesArr.map((c) => {
@@ -183,6 +202,10 @@ export default function Profile({ onNavigateHome, onLogout }) {
         return {
           code: c.code,
           name: c.name,
+          department: c.department || 'Computer Science',
+          schedule: c.schedule || '',
+          hall: c.hall || '',
+          section: c.section || '',
           instructor: c.instructorName || 'Faculty Staff',
           attendance,
           totalLectures: total,
@@ -192,9 +215,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
           isSafe: total === 0 || attendance >= 75,
         };
       });
-      setCoursesList(mappedCourses);
-      if (mappedCourses.length > 0) {
-        setReviewCourse((prev) => prev || `${mappedCourses[0].code} – ${mappedCourses[0].name}`);
+      setCatalogCourses(mappedCourses);
+      const enrolledMapped = mappedCourses.filter((c) =>
+        activeEnrolledCodes.has(String(c.code || '').trim().toUpperCase())
+      );
+      const defaultReviewSource = enrolledMapped.length > 0 ? enrolledMapped : mappedCourses;
+      if (defaultReviewSource.length > 0) {
+        setReviewCourse((prev) => prev || `${defaultReviewSource[0].code} – ${defaultReviewSource[0].name}`);
       }
 
       const active = sessionsArr.filter((s) => s.status === 'Live');
@@ -238,7 +265,32 @@ export default function Profile({ onNavigateHome, onLogout }) {
     } catch {
       return;
     }
-  }, [studentId, allMarkedRead]);
+  }, [studentId, allMarkedRead, user?._id, user?.enrolledCourses, updateUser]);
+
+  const handleToggleCourseEnrollment = async (courseCode, isCurrentlyEnrolled) => {
+    if (!user?._id || !courseCode || enrollBusyCode) return;
+    setEnrollBusyCode(courseCode);
+    setEnrollFeedback('');
+    try {
+      const updated = isCurrentlyEnrolled
+        ? await usersApi.unenrollCourse(user._id, courseCode)
+        : await usersApi.enrollCourse(user._id, courseCode);
+      updateUser(updated);
+      if (isCurrentlyEnrolled) {
+        setReportCart((prev) => prev.filter((c) => c !== courseCode));
+      }
+      setEnrollFeedback(
+        isCurrentlyEnrolled
+          ? `Removed ${courseCode} from your registered courses.`
+          : `Successfully enrolled in ${courseCode}.`
+      );
+      await loadStudentData();
+    } catch (error) {
+      setEnrollFeedback(error.message || 'Failed to update course enrollment.');
+    } finally {
+      setEnrollBusyCode('');
+    }
+  };
 
   useEffect(() => {
     loadStudentData();
@@ -437,10 +489,26 @@ export default function Profile({ onNavigateHome, onLogout }) {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
+  const enrolledCourseCodes = Array.isArray(user?.enrolledCourses)
+    ? user.enrolledCourses.map((c) => String(c || '').trim().toUpperCase())
+    : [];
+  const enrolledCourseSet = new Set(enrolledCourseCodes);
+  const coursesList = catalogCourses.filter((c) =>
+    enrolledCourseSet.has(String(c.code || '').trim().toUpperCase())
+  );
+
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const totalAttended = rawRecords.filter((r) => r.status === 'Present' || r.status === 'Late').length;
-  const totalExcused = rawRecords.filter((r) => r.status === 'Excused').length;
-  const totalLectures = allSessionsCount;
+  const enrolledRecords = rawRecords.filter((r) =>
+    enrolledCourseSet.has(String(r.courseCode || '').trim().toUpperCase())
+  );
+  const enrolledSessions = rawSessions.filter((s) =>
+    enrolledCourseSet.has(String(s.courseCode || '').trim().toUpperCase())
+  );
+  const totalAttended = enrolledRecords.filter(
+    (r) => r.status === 'Present' || r.status === 'Late'
+  ).length;
+  const totalExcused = enrolledRecords.filter((r) => r.status === 'Excused').length;
+  const totalLectures = enrolledSessions.length;
   const totalAbsent = Math.max(0, totalLectures - totalAttended - totalExcused);
   const overallRate = totalLectures > 0 ? Math.min(100, Math.round((totalAttended / totalLectures) * 100)) : 0;
 
@@ -676,8 +744,15 @@ export default function Profile({ onNavigateHome, onLogout }) {
                     <button type="button" className="sd-block-link" onClick={() => setActiveView('courses')}>View All</button>
                   </div>
                   <div className="sd-mini-courses">
-                    {filteredDashboardCourses.length === 0 ? (
-                      <p className="sd-search-empty-note">No courses match "{courseSearch}".</p>
+                    {coursesList.length === 0 ? (
+                      <div className="sd-empty-courses-inline">
+                        <p className="sd-search-empty-note">You have not registered for any courses yet.</p>
+                        <button type="button" className="sd-enroll-cta-btn" onClick={() => setActiveView('courses')}>
+                          Choose Courses to Enroll
+                        </button>
+                      </div>
+                    ) : filteredDashboardCourses.length === 0 ? (
+                      <p className="sd-search-empty-note">No courses match &quot;{courseSearch}&quot;.</p>
                     ) : (
                       filteredDashboardCourses.map((c) => (
                         <div key={c.code} className="sd-mini-course-row">
@@ -823,6 +898,12 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 <span className="sd-view-count">{coursesList.length} Registered Subjects</span>
               </div>
 
+              {enrollFeedback && (
+                <div className="sd-enroll-feedback" role="status">
+                  {enrollFeedback}
+                </div>
+              )}
+
               <div className="sd-cart-bar">
                 <div className="sd-cart-info">
                   <strong>Report Cart ({reportCart.length} selected)</strong>
@@ -838,60 +919,129 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 </button>
               </div>
 
-              <div className="sd-courses-grid">
-                {coursesList.map((course) => {
-                  const inCart = reportCart.includes(course.code);
-                  return (
-                  <article key={course.code} className="sd-course-card">
-                    <div className="sd-course-top">
-                      <div className="sd-course-identity">
-                        <span className="sd-course-code">{course.code}</span>
-                        <span className={`sd-course-pill ${course.isSafe ? 'pill-safe' : 'pill-warn'}`}>
-                          {course.attendance}%
-                        </span>
-                      </div>
-                      <h3 className="sd-course-name">{course.name}</h3>
-                      <p className="sd-course-instructor">{course.instructor}</p>
-                    </div>
-                    <div className="sd-course-body">
-                      <div className="sd-progress-row">
-                        <span className="sd-progress-label">Attendance</span>
-                        <span className="sd-progress-fraction">{course.attended} / {course.totalLectures} Lectures</span>
-                      </div>
-                      <div className="sd-progress-track">
-                        <div className="sd-progress-fill" style={{ width: `${course.attendance}%` }}></div>
-                      </div>
-                      <div className="sd-course-stats">
-                        <div className="sd-course-stat">
-                          <span className="sd-course-stat-label">Total Lectures</span>
-                          <span className="sd-course-stat-val">{course.totalLectures}</span>
+              {coursesList.length === 0 ? (
+                <div className="sd-dash-block sd-empty-enroll-card">
+                  <p className="sd-empty-enroll-title">No Registered Courses Yet</p>
+                  <p className="sd-empty-enroll-sub">
+                    Select the courses you want to register for from the catalog below. Your registered courses will appear here and on your academic dashboard.
+                  </p>
+                </div>
+              ) : (
+                <div className="sd-courses-grid">
+                  {coursesList.map((course) => {
+                    const inCart = reportCart.includes(course.code);
+                    const isBusy = enrollBusyCode === course.code;
+                    return (
+                    <article key={course.code} className="sd-course-card">
+                      <div className="sd-course-top">
+                        <div className="sd-course-identity">
+                          <span className="sd-course-code">{course.code}</span>
+                          <span className={`sd-course-pill ${course.isSafe ? 'pill-safe' : 'pill-warn'}`}>
+                            {course.attendance}%
+                          </span>
                         </div>
-                        <div className="sd-course-stat">
-                          <span className="sd-course-stat-label">Attended</span>
-                          <span className="sd-course-stat-val">{course.attended}</span>
-                        </div>
-                        <div className="sd-course-stat">
-                          <span className="sd-course-stat-label">Credits</span>
-                          <span className="sd-course-stat-val">{course.credits}</span>
-                        </div>
+                        <h3 className="sd-course-name">{course.name}</h3>
+                        <p className="sd-course-instructor">{course.instructor}</p>
                       </div>
-                      <p className={`sd-course-note ${course.isSafe ? 'note-safe' : 'note-warn'}`}>{course.statusNote}</p>
-                    </div>
-                    <div className="sd-course-actions sd-course-actions-row">
-                      <button type="button" className="sd-course-detail-btn" onClick={() => setActiveView('attendance')}>
-                        View Details
-                      </button>
-                      <button
-                        type="button"
-                        className={`sd-cart-toggle-btn${inCart ? ' in-cart' : ''}`}
-                        onClick={() => toggleReportCart(course.code)}
-                      >
-                        {inCart ? 'In Report Cart' : '+ Add to Cart'}
-                      </button>
-                    </div>
-                  </article>
-                  );
-                })}
+                      <div className="sd-course-body">
+                        <div className="sd-progress-row">
+                          <span className="sd-progress-label">Attendance</span>
+                          <span className="sd-progress-fraction">{course.attended} / {course.totalLectures} Lectures</span>
+                        </div>
+                        <div className="sd-progress-track">
+                          <div className="sd-progress-fill" style={{ width: `${course.attendance}%` }}></div>
+                        </div>
+                        <div className="sd-course-stats">
+                          <div className="sd-course-stat">
+                            <span className="sd-course-stat-label">Total Lectures</span>
+                            <span className="sd-course-stat-val">{course.totalLectures}</span>
+                          </div>
+                          <div className="sd-course-stat">
+                            <span className="sd-course-stat-label">Attended</span>
+                            <span className="sd-course-stat-val">{course.attended}</span>
+                          </div>
+                          <div className="sd-course-stat">
+                            <span className="sd-course-stat-label">Credits</span>
+                            <span className="sd-course-stat-val">{course.credits}</span>
+                          </div>
+                        </div>
+                        <p className={`sd-course-note ${course.isSafe ? 'note-safe' : 'note-warn'}`}>{course.statusNote}</p>
+                      </div>
+                      <div className="sd-course-actions sd-course-actions-row">
+                        <button type="button" className="sd-course-detail-btn" onClick={() => setActiveView('attendance')}>
+                          View Details
+                        </button>
+                        <button
+                          type="button"
+                          className={`sd-cart-toggle-btn${inCart ? ' in-cart' : ''}`}
+                          onClick={() => toggleReportCart(course.code)}
+                        >
+                          {inCart ? 'In Report Cart' : '+ Add to Cart'}
+                        </button>
+                        <button
+                          type="button"
+                          className="sd-course-drop-btn"
+                          disabled={isBusy}
+                          onClick={() => handleToggleCourseEnrollment(course.code, true)}
+                        >
+                          {isBusy ? 'Updating...' : 'Drop'}
+                        </button>
+                      </div>
+                    </article>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="sd-catalog-section">
+                <div className="sd-view-header">
+                  <h2 className="sd-view-title">Course Registration Catalog</h2>
+                  <span className="sd-view-count">{catalogCourses.length} Available Courses</span>
+                </div>
+                {catalogCourses.length === 0 ? (
+                  <p className="sd-search-empty-note">No courses are currently configured in the catalog.</p>
+                ) : (
+                  <div className="sd-catalog-grid">
+                    {catalogCourses.map((course) => {
+                      const isEnrolled = enrolledCourseSet.has(String(course.code || '').trim().toUpperCase());
+                      const isBusy = enrollBusyCode === course.code;
+                      return (
+                        <article key={course.code} className={`sd-catalog-card${isEnrolled ? ' is-enrolled' : ''}`}>
+                          <div className="sd-catalog-head">
+                            <span className="sd-course-code">{course.code}</span>
+                            <span className={`sd-catalog-status ${isEnrolled ? 'status-enrolled' : 'status-open'}`}>
+                              {isEnrolled ? 'Enrolled' : 'Open'}
+                            </span>
+                          </div>
+                          <h3 className="sd-catalog-title">{course.name}</h3>
+                          <p className="sd-catalog-meta">
+                            {course.instructor}
+                            {course.department ? ` · ${course.department}` : ''}
+                          </p>
+                          {(course.schedule || course.hall || course.section) && (
+                            <p className="sd-catalog-meta">
+                              {[course.section, course.schedule, course.hall].filter(Boolean).join(' · ')}
+                            </p>
+                          )}
+                          <div className="sd-catalog-actions">
+                            <button
+                              type="button"
+                              className={isEnrolled ? 'sd-course-drop-btn' : 'sd-enroll-btn'}
+                              disabled={isBusy}
+                              onClick={() => handleToggleCourseEnrollment(course.code, isEnrolled)}
+                            >
+                              {isBusy
+                                ? 'Saving...'
+                                : isEnrolled
+                                  ? 'Drop Course'
+                                  : '+ Enroll Course'}
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}
