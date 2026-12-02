@@ -11,7 +11,8 @@ export default function LiveQRModal({
   onClose,
   onSessionUpdated,
 }) {
-  const [seconds, setSeconds] = useState(session.dynamicRefreshSeconds || 15);
+  const refreshIntervalSeconds = session.dynamicRefreshSeconds || 60;
+  const [seconds, setSeconds] = useState(refreshIntervalSeconds);
   const [token, setToken] = useState(
     session.qrToken || 'CU-' + Math.random().toString(36).slice(2, 8).toUpperCase()
   );
@@ -53,13 +54,13 @@ export default function LiveQRModal({
           const nextToken = 'CU-' + Math.random().toString(36).slice(2, 8).toUpperCase();
           setToken(nextToken);
           sessionsApi.update(session.id, { qrToken: nextToken }).catch(() => {});
-          return session.dynamicRefreshSeconds || 15;
+          return refreshIntervalSeconds;
         }
         return remaining - 1;
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isLive, session.dynamicRefreshSeconds, session.id]);
+  }, [isLive, refreshIntervalSeconds, session.id]);
 
   const addCheckIn = async (event) => {
     event.preventDefault();

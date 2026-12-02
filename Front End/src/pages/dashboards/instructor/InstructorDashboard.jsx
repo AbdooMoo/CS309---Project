@@ -91,7 +91,7 @@ function mapSession(s, allRecords, studentCount) {
     qrEnabled: true,
     qrToken: s.qrToken || '',
     expiresInSeconds: 180,
-    dynamicRefreshSeconds: 15,
+    dynamicRefreshSeconds: 60,
   };
 }
 

@@ -1506,6 +1506,12 @@ export default function Profile({ onNavigateHome, onLogout }) {
                       placeholder="e.g. CU-XXXXXX"
                       value={qrCodeInput}
                       onChange={(e) => setQrCodeInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleScanQR();
+                        }
+                      }}
                     />
                   </div>
 

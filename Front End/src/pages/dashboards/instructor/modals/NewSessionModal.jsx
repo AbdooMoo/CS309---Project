@@ -31,7 +31,7 @@ export default function NewSessionModal({ courses, initialCourseCode, onClose, o
       qrEnabled: true,
       expiresInSeconds: 180,
       geofenceActive: false,
-      dynamicRefreshSeconds: 15,
+      dynamicRefreshSeconds: 60,
     });
     onClose();
   };

@@ -68,13 +68,24 @@ export async function createSession(req, res) {
 
 export async function updateSession(req, res) {
   try {
-    const session = await Session.findByIdAndUpdate(req.params.id, req.body, {
+    const existing = await Session.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ message: 'Session not found.' });
+    }
+
+    const updates = { ...req.body };
+    if (updates.qrToken) {
+      const nextToken = String(updates.qrToken).trim().toUpperCase();
+      updates.qrToken = nextToken;
+      if (existing.qrToken && existing.qrToken !== nextToken) {
+        updates.previousQrToken = existing.qrToken;
+      }
+    }
+
+    const session = await Session.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
     });
-    if (!session) {
-      return res.status(404).json({ message: 'Session not found.' });
-    }
     return res.status(200).json(session);
   } catch (error) {
     return res.status(500).json({ message: error.message });

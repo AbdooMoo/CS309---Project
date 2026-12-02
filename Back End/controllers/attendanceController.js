@@ -64,7 +64,21 @@ export async function checkInByQr(req, res) {
 
     if (!session && qrToken) {
       const normalized = String(qrToken).trim().toUpperCase();
-      session = await Session.findOne({ qrToken: normalized });
+      const candidates = [normalized];
+      if (normalized.startsWith('CU-')) {
+        candidates.push(normalized.slice(3));
+      } else if (!normalized.startsWith('UT-')) {
+        candidates.push(`CU-${normalized}`);
+      }
+      const tokenFilter = {
+        $or: [
+          { qrToken: { $in: candidates } },
+          { previousQrToken: { $in: candidates } },
+        ],
+      };
+      session =
+        (await Session.findOne({ status: 'Live', ...tokenFilter }).sort({ createdAt: -1 })) ||
+        (await Session.findOne(tokenFilter).sort({ createdAt: -1 }));
     }
 
     if (!session) {

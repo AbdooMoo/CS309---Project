@@ -49,6 +49,10 @@ const sessionSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    previousQrToken: {
+      type: String,
+      default: '',
+    },
     expiresAt: {
       type: Date,
     },

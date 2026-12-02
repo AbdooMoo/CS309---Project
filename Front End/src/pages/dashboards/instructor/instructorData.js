@@ -124,7 +124,7 @@ export const INITIAL_SESSIONS = [
     status: 'Live',
     expiresInSeconds: 154,
     geofenceActive: true,
-    dynamicRefreshSeconds: 15,
+    dynamicRefreshSeconds: 60,
   },
   {
     id: 'SES-2026-1123-02',
@@ -144,7 +144,7 @@ export const INITIAL_SESSIONS = [
     status: 'Upcoming',
     expiresInSeconds: 0,
     geofenceActive: true,
-    dynamicRefreshSeconds: 15,
+    dynamicRefreshSeconds: 60,
   },
   {
     id: 'SES-2026-1122-01',
@@ -164,7 +164,7 @@ export const INITIAL_SESSIONS = [
     status: 'Completed',
     expiresInSeconds: 0,
     geofenceActive: true,
-    dynamicRefreshSeconds: 15,
+    dynamicRefreshSeconds: 60,
   },
   {
     id: 'SES-2026-1118-01',
@@ -184,7 +184,7 @@ export const INITIAL_SESSIONS = [
     status: 'Completed',
     expiresInSeconds: 0,
     geofenceActive: true,
-    dynamicRefreshSeconds: 15,
+    dynamicRefreshSeconds: 60,
   },
   {
     id: 'SES-2026-1116-01',
@@ -204,7 +204,7 @@ export const INITIAL_SESSIONS = [
     status: 'Completed',
     expiresInSeconds: 0,
     geofenceActive: true,
-    dynamicRefreshSeconds: 15,
+    dynamicRefreshSeconds: 60,
   },
   {
     id: 'SES-2026-1112-01',
@@ -224,7 +224,7 @@ export const INITIAL_SESSIONS = [
     status: 'Completed',
     expiresInSeconds: 0,
     geofenceActive: true,
-    dynamicRefreshSeconds: 15,
+    dynamicRefreshSeconds: 60,
   },
 ];
 
