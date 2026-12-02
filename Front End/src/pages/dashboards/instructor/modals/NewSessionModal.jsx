@@ -28,6 +28,7 @@ export default function NewSessionModal({ courses, initialCourseCode, onClose, o
       excusedCount: 0,
       attendanceRate: 0,
       status: 'Live',
+      qrEnabled: true,
       expiresInSeconds: 180,
       geofenceActive: false,
       dynamicRefreshSeconds: 15,
