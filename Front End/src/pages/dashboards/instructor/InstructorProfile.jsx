@@ -79,15 +79,19 @@ export default function InstructorProfile({ onProfileUpdated }) {
     let active = true;
     const loadFresh = async () => {
       try {
-        const [freshUser, dbCourses] = await Promise.all([
+        const [freshUser, dbCourses, dbUsers] = await Promise.all([
           user?._id ? usersApi.getById(user._id) : Promise.resolve(null),
           coursesApi.getAll().catch(() => []),
+          usersApi.getAll().catch(() => []),
         ]);
         if (!active) return;
-        const courseStats = Array.isArray(dbCourses) && dbCourses.length > 0
+        const realStudentsCount = Array.isArray(dbUsers)
+          ? dbUsers.filter((u) => u.role === 'student').length
+          : 0;
+        const courseStats = Array.isArray(dbCourses)
           ? {
               count: dbCourses.length,
-              students: dbCourses.reduce((sum, c) => sum + (Number(c.enrolledCount) || 45), 0),
+              students: realStudentsCount,
             }
           : null;
         const targetUser = freshUser || user;

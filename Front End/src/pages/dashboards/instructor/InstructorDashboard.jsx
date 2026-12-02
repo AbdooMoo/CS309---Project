@@ -37,7 +37,16 @@ const headings = {
   profile: ['Faculty', 'My profile'],
 };
 
-function mapCourse(c) {
+function mapCourse(c, studentCount, allSessions, allRecords) {
+  const courseSessions = allSessions.filter((s) => s.courseCode === c.code);
+  const possibleCheckIns = courseSessions.length * Math.max(1, studentCount);
+  const actualCheckIns = allRecords.filter(
+    (r) => r.courseCode === c.code && (r.status === 'Present' || r.status === 'Late')
+  ).length;
+  const attendanceRate =
+    courseSessions.length > 0 && studentCount > 0
+      ? Math.min(100, Math.round((actualCheckIns / possibleCheckIns) * 100))
+      : 0;
   return {
     id: c._id || c.id || c.code,
     code: c.code,
@@ -47,19 +56,19 @@ function mapCourse(c) {
     semester: 'Fall 2026',
     creditHours: 3,
     department: c.department || 'Computer Science',
-    enrolledCount: c.enrolledCount || 45,
-    attendanceRate: 88,
+    enrolledCount: studentCount,
+    attendanceRate,
     schedule: c.schedule || 'Sun · 10:00 AM',
     hall: c.hall || 'Hall 4',
     status: 'Active',
-    hasLiveSession: false,
+    hasLiveSession: courseSessions.some((s) => s.status === 'Live'),
   };
 }
 
-function mapSession(s, allRecords) {
+function mapSession(s, allRecords, studentCount) {
   const sid = String(s._id || s.id);
   const matching = allRecords.filter((r) => String(r.sessionId) === sid);
-  const enrolled = s.enrolledTotal || 60;
+  const enrolled = studentCount;
   const presentCount = matching.filter((r) => r.status === 'Present' || r.status === 'Late').length;
   return {
     id: sid,
@@ -74,7 +83,7 @@ function mapSession(s, allRecords) {
     presentCount,
     absentCount: Math.max(0, enrolled - presentCount),
     excusedCount: matching.filter((r) => r.status === 'Excused').length,
-    attendanceRate: enrolled > 0 ? Math.round((presentCount / enrolled) * 100) : 0,
+    attendanceRate: enrolled > 0 ? Math.min(100, Math.round((presentCount / enrolled) * 100)) : 0,
     status: s.status || 'Live',
     qrEnabled: true,
     qrToken: s.qrToken || '',
@@ -117,10 +126,11 @@ export default function InstructorDashboard({ onLogout }) {
   const { user } = useAuth();
   const [activeSection, setActiveSection] = useState('courses');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [courses, setCourses] = useState(INITIAL_COURSES);
-  const [sessions, setSessions] = useState(INITIAL_SESSIONS);
-  const [records, setRecords] = useState(INITIAL_RECORDS);
-  const [students, setStudents] = useState(INITIAL_STUDENTS);
+  const [courses, setCourses] = useState([]);
+  const [sessions, setSessions] = useState([]);
+  const [records, setRecords] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [realStudentCount, setRealStudentCount] = useState(0);
   const [projectingSession, setProjectingSession] = useState(null);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [newSessionCourse, setNewSessionCourse] = useState('');
@@ -138,56 +148,54 @@ export default function InstructorDashboard({ onLogout }) {
         usersApi.getAll(),
       ]);
 
-      const mappedRecords = Array.isArray(dbRecords) ? dbRecords.map(mapRecord) : [];
-      if (Array.isArray(dbRecords)) {
-        setRecords(mappedRecords);
-      }
+      const sessionsArr = Array.isArray(dbSessions) ? dbSessions : [];
+      const recordsArr = Array.isArray(dbRecords) ? dbRecords : [];
+      const coursesArr = Array.isArray(dbCourses) ? dbCourses : [];
+      const usersArr = Array.isArray(dbUsers) ? dbUsers : [];
+      const studentUsersRaw = usersArr.filter((u) => u.role === 'student');
+      const studentCount = studentUsersRaw.length;
+      setRealStudentCount(studentCount);
 
-      if (Array.isArray(dbCourses) && dbCourses.length > 0) {
-        setCourses(dbCourses.map(mapCourse));
-      }
+      const mappedRecords = recordsArr.map(mapRecord);
+      setRecords(mappedRecords);
 
-      if (Array.isArray(dbSessions)) {
-        const mappedSessions = dbSessions.map((s) => mapSession(s, dbRecords || []));
-        setSessions(mappedSessions);
-        setProjectingSession((current) => {
-          if (!current) return null;
-          const updated = mappedSessions.find((item) => item.id === current.id);
-          return updated ? { ...current, ...updated } : current;
-        });
-      }
+      setCourses(coursesArr.map((c) => mapCourse(c, studentCount, sessionsArr, recordsArr)));
 
-      if (Array.isArray(dbUsers)) {
-        const allCourseCodes = (dbCourses || []).map((c) => c.code);
-        const studentUsers = dbUsers
-          .filter((u) => u.role === 'student')
-          .map((u, idx) => {
-            const stuRecords = mappedRecords.filter((r) => r.academicId === u.universityId);
-            const attendedSessions = stuRecords.filter((r) => r.status === 'Present' || r.status === 'Late').length;
-            const excusedSessions = stuRecords.filter((r) => r.status === 'Excused').length;
-            const absentSessions = stuRecords.filter((r) => r.status === 'Absent').length;
-            const total = attendedSessions + excusedSessions + absentSessions;
-            const overallAttendance = total > 0 ? Math.round((attendedSessions / total) * 100) : 100;
-            return {
-              id: u._id || `STU-${idx}`,
-              name: u.fullName,
-              academicId: u.universityId || '20230000',
-              email: u.email,
-              phone: u.phone || '',
-              department: u.department || 'Computer Science',
-              level: u.academicYear || '3rd Year',
-              coursesEnrolled: allCourseCodes,
-              overallAttendance,
-              attendedSessions,
-              excusedSessions,
-              absentSessions,
-              status: u.status || 'Active',
-            };
-          });
-        if (studentUsers.length > 0) {
-          setStudents(studentUsers);
-        }
-      }
+      const mappedSessions = sessionsArr.map((s) => mapSession(s, recordsArr, studentCount));
+      setSessions(mappedSessions);
+      setProjectingSession((current) => {
+        if (!current) return null;
+        const updated = mappedSessions.find((item) => item.id === current.id);
+        return updated ? { ...current, ...updated } : current;
+      });
+
+      const allCourseCodes = coursesArr.map((c) => c.code);
+      const totalSessionsCount = sessionsArr.length;
+      const mappedStudents = studentUsersRaw.map((u, idx) => {
+        const stuRecords = mappedRecords.filter((r) => r.academicId === u.universityId);
+        const attendedSessions = stuRecords.filter((r) => r.status === 'Present' || r.status === 'Late').length;
+        const excusedSessions = stuRecords.filter((r) => r.status === 'Excused').length;
+        const explicitAbsent = stuRecords.filter((r) => r.status === 'Absent').length;
+        const absentSessions = Math.max(explicitAbsent, Math.max(0, totalSessionsCount - attendedSessions - excusedSessions));
+        const overallAttendance =
+          totalSessionsCount > 0 ? Math.min(100, Math.round((attendedSessions / totalSessionsCount) * 100)) : 0;
+        return {
+          id: u._id || `STU-${idx}`,
+          name: u.fullName,
+          academicId: u.universityId || 'Not assigned',
+          email: u.email,
+          phone: u.phone || '',
+          department: u.department || 'Computer Science',
+          level: u.academicYear || '3rd Year',
+          coursesEnrolled: allCourseCodes,
+          overallAttendance,
+          attendedSessions,
+          excusedSessions,
+          absentSessions,
+          status: u.status || 'Active',
+        };
+      });
+      setStudents(mappedStudents);
     } catch {
       return;
     }
@@ -217,7 +225,7 @@ export default function InstructorDashboard({ onLogout }) {
         section: course.section,
         enrolledCount: course.enrolledCount,
       });
-      const mapped = mapCourse(created);
+      const mapped = mapCourse(created, realStudentCount, sessions, records);
       setCourses((current) => [mapped, ...current]);
     } catch {
       setCourses((current) => [...current, course]);
@@ -238,7 +246,7 @@ export default function InstructorDashboard({ onLogout }) {
         startTime: session.time,
         status: 'Live',
       });
-      const mapped = mapSession(created, records);
+      const mapped = mapSession(created, records, realStudentCount);
       setSessions((current) => [mapped, ...current]);
       setProjectingSession(mapped);
     } catch {
@@ -288,9 +296,10 @@ export default function InstructorDashboard({ onLogout }) {
     const stuRecords = records.filter((r) => r.academicId === academicId);
     const attendedSessions = stuRecords.filter((r) => r.status === 'Present' || r.status === 'Late').length;
     const excusedSessions = stuRecords.filter((r) => r.status === 'Excused').length;
-    const absentSessions = stuRecords.filter((r) => r.status === 'Absent').length;
-    const total = attendedSessions + excusedSessions + absentSessions;
-    const overallAttendance = total > 0 ? Math.round((attendedSessions / total) * 100) : 100;
+    const explicitAbsent = stuRecords.filter((r) => r.status === 'Absent').length;
+    const total = sessions.length;
+    const absentSessions = Math.max(explicitAbsent, Math.max(0, total - attendedSessions - excusedSessions));
+    const overallAttendance = total > 0 ? Math.min(100, Math.round((attendedSessions / total) * 100)) : 0;
     const courseCodes = Array.from(new Set(stuRecords.map((r) => r.courseCode)));
 
     try {
