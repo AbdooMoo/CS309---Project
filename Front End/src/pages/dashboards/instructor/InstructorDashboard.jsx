@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, CalendarDays, ClipboardCheck, LogOut, Menu, QrCode, User, Users, X } from 'lucide-react';
+import { BookOpen, CalendarDays, ClipboardCheck, LogOut, Menu, MessageSquare, QrCode, User, Users, X } from 'lucide-react';
 import './InstructorDashboard.css';
 import { useAuth } from '../../../context/AuthContext';
-import { coursesApi, sessionsApi, attendanceApi, usersApi } from '../../../services/api';
+import { coursesApi, sessionsApi, attendanceApi, usersApi, reviewsApi } from '../../../services/api';
 import InstructorCourses from './InstructorCourses';
 import InstructorSessions from './InstructorSessions';
 import InstructorStudents from './InstructorStudents';
 import InstructorRecords from './InstructorRecords';
+import InstructorReviews from './InstructorReviews';
 import InstructorProfile from './InstructorProfile';
 import LiveQRModal from './modals/LiveQRModal';
 import StudentDetailModal from './modals/StudentDetailModal';
@@ -26,6 +27,7 @@ const sections = [
   { id: 'sessions', label: 'Sessions', Icon: CalendarDays },
   { id: 'students', label: 'Students', Icon: Users },
   { id: 'records', label: 'Records', Icon: ClipboardCheck },
+  { id: 'reviews', label: 'Reviews', Icon: MessageSquare },
   { id: 'profile', label: 'Profile', Icon: User },
 ];
 
@@ -34,6 +36,7 @@ const headings = {
   sessions: ['Attendance', 'Class sessions'],
   students: ['Teaching', 'Student directory'],
   records: ['Attendance', 'Attendance records'],
+  reviews: ['Feedback', 'Student reviews'],
   profile: ['Faculty', 'My profile'],
 };
 
@@ -130,6 +133,7 @@ export default function InstructorDashboard({ onLogout }) {
   const [sessions, setSessions] = useState([]);
   const [records, setRecords] = useState([]);
   const [students, setStudents] = useState([]);
+  const [reviews, setReviews] = useState([]);
   const [realStudentCount, setRealStudentCount] = useState(0);
   const [projectingSession, setProjectingSession] = useState(null);
   const [selectedStudent, setSelectedStudent] = useState(null);
@@ -141,12 +145,16 @@ export default function InstructorDashboard({ onLogout }) {
 
   const syncFromServer = useCallback(async () => {
     try {
-      const [dbCourses, dbSessions, dbRecords, dbUsers] = await Promise.all([
+      const [dbCourses, dbSessions, dbRecords, dbUsers, dbReviews] = await Promise.all([
         coursesApi.getAll(),
         sessionsApi.getAll(),
         attendanceApi.getAll(),
         usersApi.getAll(),
+        reviewsApi.getAll().catch(() => []),
       ]);
+      if (Array.isArray(dbReviews)) {
+        setReviews(dbReviews);
+      }
 
       const sessionsArr = Array.isArray(dbSessions) ? dbSessions : [];
       const recordsArr = Array.isArray(dbRecords) ? dbRecords : [];
@@ -455,6 +463,13 @@ export default function InstructorDashboard({ onLogout }) {
             records={records}
             courses={courses}
             onUpdateRecordStatus={updateRecord}
+            onSelectStudentByCode={openStudentByCode}
+          />
+        )}
+        {activeSection === 'reviews' && (
+          <InstructorReviews
+            reviews={reviews}
+            courses={courses}
             onSelectStudentByCode={openStudentByCode}
           />
         )}
