@@ -39,6 +39,7 @@ export async function seedInitialData() {
       department: 'Computer Science',
       academicYear: '3rd Year (Junior)',
       phone: '+20 123 456 7890',
+      enrolledCourses: ['CS301', 'CS305'],
       status: 'Active',
       isVerified: true,
     },

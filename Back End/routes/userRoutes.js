@@ -8,6 +8,8 @@ import {
   getUserByCode,
   updateUserProfile,
   deleteUser,
+  enrollUserCourse,
+  unenrollUserCourse,
 } from '../controllers/userController.js';
 
 const router = express.Router();
@@ -19,6 +21,8 @@ router.get('/', getAllUsers);
 router.get('/by-code/:universityId', getUserByCode);
 router.get('/:id', getUserById);
 router.put('/:id', updateUserProfile);
+router.post('/:id/enroll', enrollUserCourse);
+router.delete('/:id/enroll/:courseCode', unenrollUserCourse);
 router.delete('/:id', deleteUser);
 
 export default router;

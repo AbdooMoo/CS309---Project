@@ -1,4 +1,5 @@
 import User from '../models/User.js';
+import Course from '../models/Course.js';
 
 export async function registerUser(req, res) {
   try {
@@ -205,6 +206,15 @@ export async function updateUserProfile(req, res) {
     if (!updates.password) {
       delete updates.password;
     }
+    if (Array.isArray(updates.enrolledCourses)) {
+      updates.enrolledCourses = Array.from(
+        new Set(
+          updates.enrolledCourses
+            .map((code) => String(code || '').trim().toUpperCase())
+            .filter(Boolean)
+        )
+      );
+    }
 
     const user = await User.findByIdAndUpdate(req.params.id, updates, {
       new: true,
@@ -214,6 +224,67 @@ export async function updateUserProfile(req, res) {
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
+    return res.status(200).json(user);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+}
+
+async function syncCourseEnrolledCount(courseCode) {
+  const enrolledCount = await User.countDocuments({
+    role: 'student',
+    enrolledCourses: courseCode,
+  });
+  await Course.findOneAndUpdate({ code: courseCode }, { enrolledCount });
+}
+
+export async function enrollUserCourse(req, res) {
+  try {
+    const courseCode = String(req.body?.courseCode || '').trim().toUpperCase();
+    if (!courseCode) {
+      return res.status(400).json({ message: 'Course code is required.' });
+    }
+
+    const course = await Course.findOne({ code: courseCode });
+    if (!course) {
+      return res.status(404).json({ message: 'Course not found.' });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      { $addToSet: { enrolledCourses: courseCode } },
+      { new: true, runValidators: true }
+    ).select('-password');
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    await syncCourseEnrolledCount(courseCode);
+    return res.status(200).json(user);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+}
+
+export async function unenrollUserCourse(req, res) {
+  try {
+    const courseCode = String(req.params.courseCode || '').trim().toUpperCase();
+    if (!courseCode) {
+      return res.status(400).json({ message: 'Course code is required.' });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      { $pull: { enrolledCourses: courseCode } },
+      { new: true, runValidators: true }
+    ).select('-password');
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    await syncCourseEnrolledCount(courseCode);
     return res.status(200).json(user);
   } catch (error) {
     return res.status(500).json({ message: error.message });
