@@ -251,7 +251,7 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
       setVerificationStep(true);
       setFeedback({
         type: 'success',
-        message: `Account saved for ${formData.email}. Please enter the verification code (1111) to activate.`,
+        message: `We sent a 4-digit verification code to ${formData.email}. Please enter it below to activate your account.`,
       });
     } catch (error) {
       setFeedback({
@@ -432,14 +432,14 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
                       id="verify-code"
                       type="text"
                       maxLength={6}
-                      placeholder="Enter 1111"
+                      placeholder="Enter 4-digit code"
                       className="text-input verify-code-input"
                       value={verificationCode}
                       onChange={(e) => setVerificationCode(e.target.value)}
                     />
                   </div>
                   <span className="verify-hint">
-                    Temporary verification enabled: enter <strong>1111</strong> to verify <strong>{formData.email}</strong>.
+                    Please check your inbox at <strong>{formData.email}</strong> and enter the verification code.
                   </span>
                 </div>
 

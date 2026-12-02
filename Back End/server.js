@@ -25,6 +25,10 @@ app.use('/api/courses', courseRoutes);
 app.use('/api/sessions', sessionRoutes);
 app.use('/api/attendance', attendanceRoutes);
 
+app.use((err, req, res, next) => {
+  res.status(err.status || 500).json({ message: err.message || 'Internal server error' });
+});
+
 async function startServer() {
   try {
     if (process.env.MONGO_URI) {

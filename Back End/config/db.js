@@ -5,6 +5,10 @@ export async function connectDB() {
   if (!uri) {
     throw new Error('MONGO_URI is not defined in environment variables');
   }
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, {
+    dbName: 'cs309_attendance',
+    serverSelectionTimeoutMS: 10000,
+    socketTimeoutMS: 45000,
+  });
   console.log('MongoDB Atlas connected');
 }

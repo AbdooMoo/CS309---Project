@@ -330,9 +330,17 @@ export default function Login({ onNavigateToRegister, onLoginSuccess }) {
             {loginFeedback && (
               <div className={`feedback-alert ${loginFeedback.type}`}>
                 <span className="feedback-icon">
-                  <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="4 11 8 15 16 6" />
-                  </svg>
+                  {loginFeedback.type === 'success' ? (
+                    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="4 11 8 15 16 6" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="10" cy="10" r="8" />
+                      <line x1="10" y1="6" x2="10" y2="10" />
+                      <line x1="10" y1="14" x2="10.01" y2="14" />
+                    </svg>
+                  )}
                 </span>
                 <span>{loginFeedback.message}</span>
               </div>

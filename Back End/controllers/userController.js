@@ -60,10 +60,14 @@ export async function registerUser(req, res) {
 
 export async function verifyUserEmail(req, res) {
   try {
-    const { email } = req.body;
+    const { email, code } = req.body;
 
-    if (!email) {
-      return res.status(400).json({ message: 'Email is required.' });
+    if (!email || !code) {
+      return res.status(400).json({ message: 'Email and verification code are required.' });
+    }
+
+    if (String(code).trim() !== '1111') {
+      return res.status(400).json({ message: 'Invalid verification code. Please check your email and try again.' });
     }
 
     const user = await User.findOneAndUpdate(

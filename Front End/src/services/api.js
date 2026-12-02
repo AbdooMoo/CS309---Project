@@ -1,7 +1,25 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+const FALLBACK_API_URL = 'http://localhost:5000/api';
 
-async function apiRequest(endpoint, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithTimeout(url, options, timeoutMs = 10000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendRequest(baseUrl, endpoint, options) {
+  const response = await fetchWithTimeout(`${baseUrl}${endpoint}`, {
     headers: {
       'Content-Type': 'application/json',
       ...(options.headers || {}),
@@ -9,13 +27,60 @@ async function apiRequest(endpoint, options = {}) {
     ...options,
   });
 
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    throw new Error(data.message || 'Request failed');
+  const text = await response.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = {};
   }
 
-  return data;
+  return { response, data };
+}
+
+async function apiRequest(endpoint, options = {}) {
+  const bases = API_BASE_URL.startsWith('http')
+    ? [API_BASE_URL]
+    : [API_BASE_URL, FALLBACK_API_URL];
+
+  let lastError = null;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (const base of bases) {
+      try {
+        const { response, data } = await sendRequest(base, endpoint, options);
+
+        if (response.ok) {
+          return data;
+        }
+
+        if (data && data.message) {
+          throw new Error(data.message);
+        }
+
+        if (response.status >= 500 || response.status === 404) {
+          lastError = new Error('Unable to reach the backend server. Make sure Back End is running on port 5000.');
+          continue;
+        }
+
+        throw new Error(`Request failed (${response.status})`);
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          lastError = new Error('Server request timed out. Please try again.');
+        } else if (error.message && !error.message.includes('Failed to fetch') && !error.message.includes('Unable to reach')) {
+          throw error;
+        } else {
+          lastError = error;
+        }
+      }
+    }
+
+    if (attempt === 0) {
+      await wait(400);
+    }
+  }
+
+  throw lastError || new Error('Unable to connect to the server. Please check that the Back End is running.');
 }
 
 export const authApi = {
