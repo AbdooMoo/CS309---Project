@@ -548,6 +548,34 @@
   text-align: center;
 }
 
+.attendance-qr-frame {
+  margin: 16px 0 0;
+  padding: 18px;
+  border: 1px dashed #dfcfd0;
+  border-radius: 10px;
+  background: #fbf7f6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.attendance-qr-svg {
+  width: 196px;
+  height: 196px;
+  max-width: 100%;
+  border-radius: 6px;
+  background: #ffffff;
+  shape-rendering: crispEdges;
+}
+
+.attendance-qr-caption {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .attendance-summary,
 .student-summary {
   display: flex;

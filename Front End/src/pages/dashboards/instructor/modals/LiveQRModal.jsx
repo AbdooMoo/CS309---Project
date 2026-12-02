@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Modal from './Modal';
+import { generateQrMatrix } from './qrGenerator';
 
 export default function LiveQRModal({ session, onClose, onSessionUpdated }) {
   const [seconds, setSeconds] = useState(session.dynamicRefreshSeconds || 15);
@@ -7,6 +8,30 @@ export default function LiveQRModal({ session, onClose, onSessionUpdated }) {
   const [present, setPresent] = useState(session.presentCount);
   const [studentName, setStudentName] = useState('');
   const [studentId, setStudentId] = useState('');
+  const showQr = Boolean(session.qrEnabled && session.status === 'Live');
+
+  const attendanceUrl = useMemo(() => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${origin}/student-profile?sessionId=${encodeURIComponent(session.id)}&course=${encodeURIComponent(session.courseCode)}&token=${encodeURIComponent(token)}`;
+  }, [session.id, session.courseCode, token]);
+
+  const qrMatrix = useMemo(
+    () => (showQr ? generateQrMatrix(attendanceUrl) : null),
+    [showQr, attendanceUrl]
+  );
+
+  const qrPath = useMemo(() => {
+    if (!qrMatrix) return '';
+    let d = '';
+    for (let r = 0; r < qrMatrix.length; r += 1) {
+      for (let c = 0; c < qrMatrix.length; c += 1) {
+        if (qrMatrix[r][c]) {
+          d += `M${c + 2},${r + 2}h1v1h-1z`;
+        }
+      }
+    }
+    return d;
+  }, [qrMatrix]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -46,6 +71,22 @@ export default function LiveQRModal({ session, onClose, onSessionUpdated }) {
       description={`${session.sessionType} · ${session.hall}`}
       onClose={onClose}
     >
+      {qrMatrix && (
+        <div className="attendance-qr-frame" aria-label="Session QR code">
+          <svg
+            className="attendance-qr-svg"
+            viewBox={`0 0 ${qrMatrix.length + 4} ${qrMatrix.length + 4}`}
+            role="img"
+            aria-label={`QR code for ${session.courseCode} session ${session.id}`}
+          >
+            <rect width={qrMatrix.length + 4} height={qrMatrix.length + 4} fill="#ffffff" />
+            <path d={qrPath} fill="#1f191b" />
+          </svg>
+          <p className="attendance-qr-caption">
+            Scan to check in &middot; {session.courseCode}
+          </p>
+        </div>
+      )}
       <div className="attendance-code" aria-label="Demo attendance code">{token}</div>
       <div className="attendance-summary">
         <span><strong>{present}</strong> / {session.enrolledTotal} present</span>
