@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation, Link } from 'react-router-dom';
 import LandingPage from './landingpage';
 import Login from './pages/auth/Login';
@@ -7,6 +7,7 @@ import Profile from './pages/profile/Profile';
 import InstructorDashboard from './pages/dashboards/instructor/InstructorDashboard';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import { useAuth, getHomePathForRole } from './context/AuthContext';
+import { coursesApi } from './services/api';
 import { ArrowLeft, ArrowRight, BookOpen } from 'lucide-react';
 import './App.css';
 
@@ -20,9 +21,10 @@ const destinations = {
 
 function ProtectedRoute({ allowedRoles, children }) {
   const { user } = useAuth();
+  const location = useLocation();
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
@@ -32,17 +34,56 @@ function ProtectedRoute({ allowedRoles, children }) {
   return children;
 }
 
+const FALLBACK_REPORT_COURSES = [
+  { code: 'CS301', name: 'Web Basics', sessionsCount: 24, rate: '94%' },
+  { code: 'CS305', name: 'Database Systems', sessionsCount: 21, rate: '89%' },
+  { code: 'CS307', name: 'Data Structures', sessionsCount: 18, rate: '91%' },
+  { code: 'CS309', name: 'Web Development', sessionsCount: 18, rate: '90%' },
+];
+
 function DestinationPage() {
   const location = useLocation();
   const { user } = useAuth();
   const destination = destinations[location.pathname];
   if (!destination) return <NotFoundPage />;
   const Icon = destination.icon;
-  const selectedCount = location.state?.selectedCourses?.length ?? 0;
+  const normalizeCode = (c) => String(c || '').replace(/\s+/g, '').toUpperCase();
+  const initialSelected = Array.isArray(location.state?.selectedCourses)
+    ? location.state.selectedCourses.map(normalizeCode)
+    : [];
+  const [selectedCodes, setSelectedCodes] = useState(initialSelected);
+  const [allCourses, setAllCourses] = useState(FALLBACK_REPORT_COURSES);
+
+  useEffect(() => {
+    coursesApi
+      .getAll()
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setAllCourses(
+            data.map((c) => ({
+              code: normalizeCode(c.code),
+              name: c.name,
+              sessionsCount: c.sessionsCount || 18,
+              rate: '90%',
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const toggleReportCourse = (code) => {
+    const norm = normalizeCode(code);
+    setSelectedCodes((prev) =>
+      prev.includes(norm) ? prev.filter((item) => item !== norm) : [...prev, norm]
+    );
+  };
+
+  const selectedRows = allCourses.filter((c) => selectedCodes.includes(normalizeCode(c.code)));
 
   return (
     <main className="destination-page">
-      <div className="destination-card">
+      <div className="destination-card destination-card-wide">
         <Link className="destination-brand" to="/">
           UniTrack <span>FACULTY OF SCIENCE</span>
         </Link>
@@ -53,10 +94,59 @@ function DestinationPage() {
         <h1>{destination.title}</h1>
         <p>{destination.description}</p>
         {location.pathname === '/reports-builder' && (
-          <div className="destination-selection">
-            {selectedCount
-              ? `${selectedCount} course${selectedCount === 1 ? '' : 's'} selected from the landing page.`
-              : 'Choose courses in the report builder preview on the home page to get started.'}
+          <div className="report-cart-summary">
+            <div className="destination-selection">
+              {selectedRows.length
+                ? `${selectedRows.length} course${selectedRows.length === 1 ? '' : 's'} in your report cart.`
+                : 'Select one or more courses below to include in the combined report.'}
+            </div>
+            <div className="report-cart-pills">
+              {allCourses.map((c) => {
+                const active = selectedCodes.includes(c.code.toUpperCase());
+                return (
+                  <button
+                    key={c.code}
+                    type="button"
+                    className={`report-pill-btn${active ? ' active' : ''}`}
+                    onClick={() => toggleReportCourse(c.code)}
+                  >
+                    {active ? '✓ ' : '+ '}
+                    {c.code} · {c.name}
+                  </button>
+                );
+              })}
+            </div>
+            {selectedRows.length > 0 && (
+              <div className="report-cart-table-wrap">
+                <table className="report-cart-table">
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Course</th>
+                      <th>Sessions</th>
+                      <th>Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedRows.map((c) => (
+                      <tr key={c.code}>
+                        <td><strong>{c.code}</strong></td>
+                        <td>{c.name}</td>
+                        <td>{c.sessionsCount}</td>
+                        <td>{c.rate}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <button
+                  type="button"
+                  className="report-print-btn"
+                  onClick={() => window.print()}
+                >
+                  Print / Save Combined Report
+                </button>
+              </div>
+            )}
           </div>
         )}
         <Link className="destination-link" to="/">
@@ -87,10 +177,16 @@ function NotFoundPage() {
 
 export default function App() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, login, logout } = useAuth();
 
   const handleLoginSuccess = (authenticatedUser) => {
     login(authenticatedUser);
+    const fromLocation = location.state?.from;
+    if (fromLocation && fromLocation.pathname) {
+      navigate(`${fromLocation.pathname}${fromLocation.search || ''}`, { replace: true });
+      return;
+    }
     navigate(getHomePathForRole(authenticatedUser?.role));
   };
 

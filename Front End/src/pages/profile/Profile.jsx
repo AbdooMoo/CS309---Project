@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { coursesApi } from '../../services/api';
+import { coursesApi, sessionsApi, attendanceApi, reviewsApi, usersApi } from '../../services/api';
 import './Profile.css';
 
 const COURSES_DATA = [
@@ -88,84 +89,297 @@ const NAV_ITEMS = [
 ];
 
 export default function Profile({ onNavigateHome, onLogout }) {
-  const { user, logout } = useAuth();
+  const { user, logout, updateUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [activeView, setActiveView] = useState('dashboard');
   const [photoPreview, setPhotoPreview] = useState(user?.profilePicture || null);
   const [coursesList, setCoursesList] = useState(COURSES_DATA);
+  const [liveSessions, setLiveSessions] = useState([]);
+  const [selectedSessionId, setSelectedSessionId] = useState('');
+  const [qrCodeInput, setQrCodeInput] = useState('');
+  const [attendanceHistory, setAttendanceHistory] = useState(ATTENDANCE_HISTORY);
   const [liveCheckedIn, setLiveCheckedIn] = useState(false);
   const [scanStatus, setScanStatus] = useState('idle');
+  const [scanMessage, setScanMessage] = useState('');
+  const [cameraActive, setCameraActive] = useState(false);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
   const [filterCourse, setFilterCourse] = useState('all');
   const [courseSearch, setCourseSearch] = useState('');
+  const [reportCart, setReportCart] = useState(['CS301', 'CS309']);
+  const [reviewCourse, setReviewCourse] = useState('CS309 – Web Development');
   const [userRating, setUserRating] = useState(0);
   const [userComment, setUserComment] = useState('');
   const [reviews, setReviews] = useState(REVIEWS_DATA);
+  const [reviewFeedback, setReviewFeedback] = useState('');
   const [notifications, setNotifications] = useState(NOTIFICATIONS_DATA);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [settingsForm, setSettingsForm] = useState({ emailNotif: true, sessionAlerts: true, darkMode: false, language: 'English' });
+  const [profileForm, setProfileForm] = useState({
+    fullName: user?.fullName || 'Sarah Ahmed',
+    email: user?.email || 'student@science.cu.edu.eg',
+    department: user?.department || 'Computer Science',
+    academicYear: user?.academicYear || '3rd Academic Level',
+  });
+  const [profileSavedMsg, setProfileSavedMsg] = useState('');
+
+  const studentName = user?.fullName || profileForm.fullName || 'Sarah Ahmed';
+  const studentId = user?.universityId || '20210145';
+  const department = user?.department || profileForm.department || 'Computer Science';
+  const academicLevel = user?.academicYear || profileForm.academicYear || '3rd Academic Level';
+
+  const loadStudentData = useCallback(async () => {
+    try {
+      const [dbCourses, dbSessions, dbRecords, dbReviews] = await Promise.all([
+        coursesApi.getAll(),
+        sessionsApi.getAll(),
+        attendanceApi.getAll(`?studentId=${encodeURIComponent(studentId)}`),
+        reviewsApi.getAll(),
+      ]);
+
+      if (Array.isArray(dbCourses) && dbCourses.length > 0) {
+        setCoursesList(
+          dbCourses.map((c, idx) => {
+            const fb = COURSES_DATA[idx % COURSES_DATA.length];
+            const total = c.sessionsCount || fb.totalLectures || 12;
+            const courseRecords = (dbRecords || []).filter((r) => r.courseCode === c.code);
+            const attended = courseRecords.length > 0 ? courseRecords.length : Math.max(1, Math.round(total * 0.85));
+            const attendance = Math.min(100, Math.round((attended / total) * 100));
+            return {
+              code: c.code || fb.code,
+              name: c.name || fb.name,
+              instructor: c.instructorName || fb.instructor,
+              attendance,
+              totalLectures: total,
+              attended,
+              credits: fb.credits || '3 Cr',
+              statusNote: attendance >= 75 ? 'Safe: Good standing' : 'Warning: Below 75% threshold',
+              isSafe: attendance >= 75,
+            };
+          })
+        );
+      }
+
+      if (Array.isArray(dbSessions)) {
+        const active = dbSessions.filter((s) => s.status === 'Live');
+        setLiveSessions(active);
+        setSelectedSessionId((prev) => {
+          if (prev && active.some((s) => s._id === prev)) return prev;
+          return active[0]?._id || '';
+        });
+      }
+
+      if (Array.isArray(dbRecords) && dbRecords.length > 0) {
+        const mapped = dbRecords.map((r) => ({
+          course: r.courseCode,
+          date: r.checkedInAt
+            ? new Date(r.checkedInAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+            : 'Today',
+          session: r.verificationMethod || 'QR Scan',
+          status: r.status || 'Present',
+        }));
+        setAttendanceHistory(mapped);
+      }
+
+      if (Array.isArray(dbReviews) && dbReviews.length > 0) {
+        setReviews(dbReviews);
+      }
+    } catch {
+      return;
+    }
+  }, [studentId]);
 
   useEffect(() => {
-    let active = true;
-    coursesApi
-      .getAll()
-      .then((data) => {
-        if (active && Array.isArray(data) && data.length > 0) {
-          setCoursesList(
-            data.map((c, idx) => {
-              const fb = COURSES_DATA[idx % COURSES_DATA.length];
-              const total = c.sessionsCount || fb.totalLectures || 12;
-              const attended = Math.max(1, Math.round(total * 0.85));
-              const attendance = Math.round((attended / total) * 100);
-              return {
-                code: c.code || fb.code,
-                name: c.name || fb.name,
-                instructor: fb.instructor,
-                attendance,
-                totalLectures: total,
-                attended,
-                credits: fb.credits || '3 Cr',
-                statusNote: attendance >= 75 ? 'Safe: Good standing' : 'Warning: Below 75% threshold',
-                isSafe: attendance >= 75
-              };
-            })
-          );
-        }
-      })
-      .catch(() => {});
-    return () => { active = false; };
+    loadStudentData();
+    const timer = window.setInterval(loadStudentData, 5000);
+    return () => window.clearInterval(timer);
+  }, [loadStudentData]);
+
+  const performQrCheckIn = useCallback(async ({ sessionId, qrToken }) => {
+    setScanStatus('scanning');
+    setScanMessage('');
+    try {
+      const result = await attendanceApi.checkIn({
+        sessionId,
+        qrToken,
+        studentId,
+        studentName,
+        studentEmail: user?.email || '',
+      });
+      setScanStatus('success');
+      setScanMessage(result.message || 'Your attendance has been recorded.');
+      setLiveCheckedIn(true);
+      await loadStudentData();
+    } catch (error) {
+      if (error.message && error.message.toLowerCase().includes('already checked in')) {
+        setScanStatus('already');
+        setScanMessage(error.message);
+        setLiveCheckedIn(true);
+      } else {
+        setScanStatus('error');
+        setScanMessage(error.message || 'Unable to record attendance.');
+      }
+    }
+  }, [studentId, studentName, user?.email, loadStudentData]);
+
+  useEffect(() => {
+    const paramSessionId = searchParams.get('sessionId');
+    const paramToken = searchParams.get('token');
+    if (paramSessionId || paramToken) {
+      setActiveView('scan-qr');
+      performQrCheckIn({ sessionId: paramSessionId, qrToken: paramToken });
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams, performQrCheckIn]);
+
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
   }, []);
+
+  useEffect(() => () => stopCamera(), [stopCamera]);
+
+  const startCameraScan = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setScanMessage('Camera not available in this browser. Use the session code or active session scan below.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      streamRef.current = stream;
+      setCameraActive(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      }, 100);
+
+      if ('BarcodeDetector' in window) {
+        const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+        const interval = window.setInterval(async () => {
+          if (!videoRef.current || !streamRef.current) {
+            window.clearInterval(interval);
+            return;
+          }
+          try {
+            const codes = await detector.detect(videoRef.current);
+            if (codes.length > 0) {
+              const rawValue = codes[0].rawValue || '';
+              window.clearInterval(interval);
+              stopCamera();
+              try {
+                const parsed = new URL(rawValue);
+                performQrCheckIn({
+                  sessionId: parsed.searchParams.get('sessionId'),
+                  qrToken: parsed.searchParams.get('token'),
+                });
+              } catch {
+                performQrCheckIn({ qrToken: rawValue });
+              }
+            }
+          } catch {
+            return;
+          }
+        }, 500);
+      }
+    } catch {
+      setScanMessage('Camera permission denied. You can enter the session code or scan the active session below.');
+    }
+  };
 
   const handlePhotoChange = (e) => {
     const file = e.target.files && e.target.files[0];
     if (file) {
       const reader = new FileReader();
-      reader.onload = (evt) => setPhotoPreview(evt.target.result);
+      reader.onload = async (evt) => {
+        const dataUrl = evt.target.result;
+        setPhotoPreview(dataUrl);
+        if (user?._id) {
+          try {
+            const updated = await usersApi.update(user._id, { profilePicture: dataUrl });
+            updateUser(updated);
+            setProfileSavedMsg('Profile photo updated.');
+          } catch {
+            return;
+          }
+        }
+      };
       reader.readAsDataURL(file);
     }
   };
 
-  const handleScanQR = () => {
-    setScanStatus('scanning');
-    setTimeout(() => {
-      setScanStatus(liveCheckedIn ? 'already' : 'success');
-      if (!liveCheckedIn) setLiveCheckedIn(true);
-    }, 2000);
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setProfileSavedMsg('');
+    if (user?._id) {
+      try {
+        const updated = await usersApi.update(user._id, profileForm);
+        updateUser(updated);
+        setProfileSavedMsg('Profile changes saved to database.');
+      } catch (error) {
+        setProfileSavedMsg(error.message || 'Could not save profile changes.');
+      }
+    } else {
+      updateUser(profileForm);
+      setProfileSavedMsg('Profile changes saved.');
+    }
   };
 
-  const submitReview = () => {
+  const handleScanQR = () => {
+    if (qrCodeInput.trim()) {
+      performQrCheckIn({ qrToken: qrCodeInput.trim() });
+      return;
+    }
+    const targetSession = liveSessions.find((s) => s._id === selectedSessionId) || liveSessions[0];
+    if (!targetSession) {
+      setScanStatus('error');
+      setScanMessage('No live attendance session is currently open. Ask your instructor to start a session or enter the session code.');
+      return;
+    }
+    performQrCheckIn({ sessionId: targetSession._id, qrToken: targetSession.qrToken });
+  };
+
+  const toggleReportCart = (courseCode) => {
+    setReportCart((prev) =>
+      prev.includes(courseCode) ? prev.filter((c) => c !== courseCode) : [...prev, courseCode]
+    );
+  };
+
+  const submitReview = async () => {
     if (!userRating || !userComment.trim()) return;
-    setReviews((prev) => [
-      {
-        course: 'CS309 – Web Development',
-        session: 'Session 10',
+    setReviewFeedback('');
+    try {
+      const created = await reviewsApi.create({
+        course: reviewCourse,
+        session: 'Latest Session',
         rating: userRating,
-        comment: userComment,
-        date: 'Today',
-        author: `Student #${user?.universityId || '20210145'}`
-      },
-      ...prev
-    ]);
-    setUserRating(0);
-    setUserComment('');
+        comment: userComment.trim(),
+        author: `${studentName} (${studentId})`,
+        studentId,
+      });
+      setReviews((prev) => [created, ...prev]);
+      setUserRating(0);
+      setUserComment('');
+      setReviewFeedback('Review submitted and saved.');
+    } catch {
+      setReviews((prev) => [
+        {
+          course: reviewCourse,
+          session: 'Latest Session',
+          rating: userRating,
+          comment: userComment.trim(),
+          date: 'Today',
+          author: `${studentName} (${studentId})`,
+        },
+        ...prev,
+      ]);
+      setUserRating(0);
+      setUserComment('');
+    }
   };
 
   const markAllRead = () => {
@@ -173,18 +387,14 @@ export default function Profile({ onNavigateHome, onLogout }) {
   };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const studentName = user?.fullName || 'Sarah Ahmed';
-  const studentId = user?.universityId || '20210145';
-  const department = user?.department || 'Computer Science';
-  const academicLevel = user?.academicYear || '3rd Academic Level';
   const totalAttended = coursesList.reduce((s, c) => s + c.attended, 0);
   const totalLectures = coursesList.reduce((s, c) => s + c.totalLectures, 0);
   const totalAbsent = totalLectures - totalAttended;
   const overallRate = totalLectures > 0 ? Math.round((totalAttended / totalLectures) * 100) : 0;
 
   const filteredHistory = filterCourse === 'all'
-    ? ATTENDANCE_HISTORY
-    : ATTENDANCE_HISTORY.filter((r) => r.course.includes(filterCourse));
+    ? attendanceHistory
+    : attendanceHistory.filter((r) => r.course.includes(filterCourse));
 
   const normalizedCourseSearch = courseSearch.trim().toLowerCase();
   const filteredDashboardCourses = normalizedCourseSearch
@@ -195,10 +405,10 @@ export default function Profile({ onNavigateHome, onLogout }) {
       )
     : coursesList;
   const filteredDashboardActivity = normalizedCourseSearch
-    ? ATTENDANCE_HISTORY.filter((item) =>
+    ? attendanceHistory.filter((item) =>
         item.course.toLowerCase().includes(normalizedCourseSearch)
       )
-    : ATTENDANCE_HISTORY.slice(0, 5);
+    : attendanceHistory.slice(0, 5);
 
   return (
     <div className={`sd-root${sidebarCollapsed ? ' sd-sidebar-collapsed' : ''}`}>
@@ -444,23 +654,28 @@ export default function Profile({ onNavigateHome, onLogout }) {
                     </svg>
                   </div>
                   <div className="sd-live-text">
-                    <span className="sd-live-course">CS309 &bull; Web Development</span>
-                    <span className="sd-live-status">{liveCheckedIn ? 'Attendance Confirmed' : 'Session Now Open'}</span>
+                    <span className="sd-live-course">
+                      {liveSessions[0] ? `${liveSessions[0].courseCode} • ${liveSessions[0].courseName}` : 'No Active Session Open'}
+                    </span>
+                    <span className="sd-live-status">
+                      {liveCheckedIn ? 'Attendance Confirmed' : liveSessions[0] ? 'Session Now Open' : 'Waiting for Instructor'}
+                    </span>
                     <span className="sd-live-sub">
-                      {liveCheckedIn ? 'Your attendance has been recorded at Hall 4.' : 'Lecture Hall 4 &bull; Closes in 18 minutes'}
+                      {liveSessions[0]
+                        ? `${liveSessions[0].hall || 'Lecture Hall 4'} • Code: ${liveSessions[0].qrToken || 'Active'}`
+                        : 'Open Scan QR Code to check in when a session starts'}
                     </span>
                   </div>
                 </div>
                 <button
                   type="button"
                   className="sd-checkin-btn"
-                  onClick={() => { setLiveCheckedIn(true); setActiveView('scan-qr'); setScanStatus('success'); }}
-                  disabled={liveCheckedIn}
+                  onClick={() => setActiveView('scan-qr')}
                 >
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
-                  <span>{liveCheckedIn ? 'Checked In' : 'Record Attendance'}</span>
+                  <span>{liveCheckedIn ? 'Checked In' : 'Scan Session QR'}</span>
                 </button>
               </div>
             </div>
@@ -555,8 +770,26 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 <h2 className="sd-view-title">My Courses</h2>
                 <span className="sd-view-count">{coursesList.length} Registered Subjects</span>
               </div>
+
+              <div className="sd-cart-bar">
+                <div className="sd-cart-info">
+                  <strong>Report Cart ({reportCart.length} selected)</strong>
+                  <span>{reportCart.length > 0 ? reportCart.join(', ') : 'Select courses to generate a combined report'}</span>
+                </div>
+                <button
+                  type="button"
+                  className="sd-checkin-btn"
+                  disabled={reportCart.length === 0}
+                  onClick={() => navigate('/reports-builder', { state: { selectedCourses: reportCart } })}
+                >
+                  Generate Combined Report
+                </button>
+              </div>
+
               <div className="sd-courses-grid">
-                {coursesList.map((course) => (
+                {coursesList.map((course) => {
+                  const inCart = reportCart.includes(course.code);
+                  return (
                   <article key={course.code} className="sd-course-card">
                     <div className="sd-course-top">
                       <div className="sd-course-identity">
@@ -592,13 +825,21 @@ export default function Profile({ onNavigateHome, onLogout }) {
                       </div>
                       <p className={`sd-course-note ${course.isSafe ? 'note-safe' : 'note-warn'}`}>{course.statusNote}</p>
                     </div>
-                    <div className="sd-course-actions">
+                    <div className="sd-course-actions sd-course-actions-row">
                       <button type="button" className="sd-course-detail-btn" onClick={() => setActiveView('attendance')}>
                         View Details
                       </button>
+                      <button
+                        type="button"
+                        className={`sd-cart-toggle-btn${inCart ? ' in-cart' : ''}`}
+                        onClick={() => toggleReportCart(course.code)}
+                      >
+                        {inCart ? 'In Report Cart' : '+ Add to Cart'}
+                      </button>
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -681,24 +922,35 @@ export default function Profile({ onNavigateHome, onLogout }) {
               <div className="sd-scan-wrapper">
                 <div className="sd-scan-card">
                   <div className="sd-scan-frame-wrap">
-                    {scanStatus === 'idle' && (
+                    {cameraActive ? (
+                      <div className="sd-camera-box">
+                        <video ref={videoRef} autoPlay playsInline muted className="sd-camera-preview" />
+                        <button type="button" className="sd-scan-reset-btn" onClick={stopCamera}>
+                          Stop Camera
+                        </button>
+                      </div>
+                    ) : scanStatus === 'idle' ? (
                       <div className="sd-scan-frame">
                         <div className="sd-scan-corner sd-corner-tl"></div>
                         <div className="sd-scan-corner sd-corner-tr"></div>
                         <div className="sd-scan-corner sd-corner-bl"></div>
                         <div className="sd-scan-corner sd-corner-br"></div>
                         <div className="sd-scan-line"></div>
-                        <span className="sd-scan-placeholder-text">Point camera at session QR code</span>
+                        <span className="sd-scan-placeholder-text">
+                          {liveSessions.length > 0
+                            ? 'Ready to check in to active session'
+                            : 'Enter session code or open camera'}
+                        </span>
                       </div>
-                    )}
-                    {scanStatus === 'scanning' && (
+                    ) : null}
+                    {scanStatus === 'scanning' && !cameraActive && (
                       <div className="sd-scan-frame sd-scanning-active">
                         <div className="sd-scan-corner sd-corner-tl"></div>
                         <div className="sd-scan-corner sd-corner-tr"></div>
                         <div className="sd-scan-corner sd-corner-bl"></div>
                         <div className="sd-scan-corner sd-corner-br"></div>
                         <div className="sd-scan-line sd-line-animated"></div>
-                        <span className="sd-scan-placeholder-text">Scanning...</span>
+                        <span className="sd-scan-placeholder-text">Verifying with server...</span>
                       </div>
                     )}
                     {scanStatus === 'success' && (
@@ -709,7 +961,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                           </svg>
                         </div>
                         <h3 className="sd-result-title">Attendance Successful!</h3>
-                        <p className="sd-result-body">Your attendance for <strong>CS309 Web Development</strong> – Session 10 has been recorded.</p>
+                        <p className="sd-result-body">{scanMessage || 'Your attendance has been recorded.'}</p>
                       </div>
                     )}
                     {scanStatus === 'already' && (
@@ -720,34 +972,71 @@ export default function Profile({ onNavigateHome, onLogout }) {
                           </svg>
                         </div>
                         <h3 className="sd-result-title">Already Checked In</h3>
-                        <p className="sd-result-body">You have already recorded attendance for this session.</p>
+                        <p className="sd-result-body">{scanMessage || 'You have already recorded attendance for this session.'}</p>
+                      </div>
+                    )}
+                    {scanStatus === 'error' && (
+                      <div className="sd-scan-result sd-result-already">
+                        <div className="sd-result-icon">
+                          <svg viewBox="0 0 24 24" width="52" height="52" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" />
+                          </svg>
+                        </div>
+                        <h3 className="sd-result-title">Check-In Failed</h3>
+                        <p className="sd-result-body">{scanMessage}</p>
                       </div>
                     )}
                   </div>
 
-                  <div className="sd-scan-info-row">
-                    <div className="sd-scan-info-item">
-                      <span className="sd-scan-info-label">Current Session</span>
-                      <span className="sd-scan-info-val">CS309 – Web Development</span>
+                  {liveSessions.length > 0 && (
+                    <div className="sd-scan-code-form">
+                      <label className="sd-pf-label" htmlFor="activeSessionSelect">Active Live Session</label>
+                      <select
+                        id="activeSessionSelect"
+                        className="sd-form-select"
+                        value={selectedSessionId}
+                        onChange={(e) => setSelectedSessionId(e.target.value)}
+                      >
+                        {liveSessions.map((s) => (
+                          <option key={s._id} value={s._id}>
+                            {s.courseCode} – {s.courseName} ({s.hall || 'Hall 4'} · Code: {s.qrToken})
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                    <div className="sd-scan-info-item">
-                      <span className="sd-scan-info-label">Location</span>
-                      <span className="sd-scan-info-val">Lecture Hall 4</span>
-                    </div>
-                    <div className="sd-scan-info-item">
-                      <span className="sd-scan-info-label">Window Closes</span>
-                      <span className="sd-scan-info-val">In 18 minutes</span>
-                    </div>
+                  )}
+
+                  <div className="sd-scan-code-form">
+                    <label className="sd-pf-label" htmlFor="qrTokenManualInput">Or Enter Session QR Code</label>
+                    <input
+                      id="qrTokenManualInput"
+                      type="text"
+                      className="sd-pf-input"
+                      placeholder="e.g. CU-XXXXXX"
+                      value={qrCodeInput}
+                      onChange={(e) => setQrCodeInput(e.target.value)}
+                    />
                   </div>
+
+                  {scanMessage && scanStatus === 'idle' && (
+                    <p className="sd-scan-inline-msg">{scanMessage}</p>
+                  )}
 
                   <div className="sd-scan-actions">
                     {(scanStatus === 'idle' || scanStatus === 'scanning') && (
-                      <button type="button" className="sd-scan-btn" onClick={handleScanQR} disabled={scanStatus === 'scanning'}>
-                        {scanStatus === 'scanning' ? 'Scanning...' : 'Start QR Scan'}
-                      </button>
+                      <>
+                        <button type="button" className="sd-scan-btn" onClick={handleScanQR} disabled={scanStatus === 'scanning'}>
+                          {scanStatus === 'scanning' ? 'Checking in...' : qrCodeInput.trim() ? 'Submit Code' : 'Scan Active Session QR'}
+                        </button>
+                        {!cameraActive && (
+                          <button type="button" className="sd-scan-reset-btn" onClick={startCameraScan}>
+                            Open Camera
+                          </button>
+                        )}
+                      </>
                     )}
-                    {(scanStatus === 'success' || scanStatus === 'already') && (
-                      <button type="button" className="sd-scan-reset-btn" onClick={() => setScanStatus('idle')}>
+                    {(scanStatus === 'success' || scanStatus === 'already' || scanStatus === 'error') && (
+                      <button type="button" className="sd-scan-reset-btn" onClick={() => { setScanStatus('idle'); setScanMessage(''); setQrCodeInput(''); }}>
                         Scan Another
                       </button>
                     )}
@@ -763,15 +1052,15 @@ export default function Profile({ onNavigateHome, onLogout }) {
                     </div>
                     <div className="sd-guide-step">
                       <span className="sd-guide-num">2</span>
-                      <span className="sd-guide-text">Tap <strong>Start QR Scan</strong> to activate your camera</span>
+                      <span className="sd-guide-text">Scan the projector QR with your camera or select the active session</span>
                     </div>
                     <div className="sd-guide-step">
                       <span className="sd-guide-num">3</span>
-                      <span className="sd-guide-text">Point your camera at the session QR on the projector</span>
+                      <span className="sd-guide-text">Or type the rotating session code shown on the projector</span>
                     </div>
                     <div className="sd-guide-step">
                       <span className="sd-guide-num">4</span>
-                      <span className="sd-guide-text">Wait for the green confirmation screen</span>
+                      <span className="sd-guide-text">Your name appears immediately on the instructor&apos;s live roster</span>
                     </div>
                   </div>
                 </div>
@@ -824,9 +1113,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   <span className="sd-rating-label">{userRating > 0 ? `${userRating} / 5` : 'Select rating'}</span>
                 </div>
                 <div className="sd-form-row">
-                  <select className="sd-form-select">
+                  <select
+                    className="sd-form-select"
+                    value={reviewCourse}
+                    onChange={(e) => setReviewCourse(e.target.value)}
+                  >
                     {coursesList.map((c) => (
-                      <option key={c.code}>{c.code} – {c.name}</option>
+                      <option key={c.code} value={`${c.code} – ${c.name}`}>{c.code} – {c.name}</option>
                     ))}
                   </select>
                 </div>
@@ -837,6 +1130,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   onChange={(e) => setUserComment(e.target.value)}
                   rows={4}
                 />
+                {reviewFeedback && <p className="sd-profile-feedback">{reviewFeedback}</p>}
                 <button type="button" className="sd-submit-review-btn" onClick={submitReview}>
                   Submit Review
                 </button>
@@ -889,35 +1183,56 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   <span className="sd-profile-id-badge">ID: {studentId}</span>
                 </div>
 
-                <div className="sd-profile-fields-block">
+                <form className="sd-profile-fields-block" onSubmit={handleSaveProfile}>
                   <div className="sd-profile-field-grid">
                     <div className="sd-profile-field">
                       <label className="sd-pf-label">Full Name</label>
-                      <input type="text" className="sd-pf-input" defaultValue={studentName} />
+                      <input
+                        type="text"
+                        className="sd-pf-input"
+                        value={profileForm.fullName}
+                        onChange={(e) => setProfileForm((p) => ({ ...p, fullName: e.target.value }))}
+                      />
                     </div>
                     <div className="sd-profile-field">
                       <label className="sd-pf-label">Student ID</label>
-                      <input type="text" className="sd-pf-input" defaultValue={studentId} readOnly />
+                      <input type="text" className="sd-pf-input" value={studentId} readOnly />
                     </div>
                     <div className="sd-profile-field">
                       <label className="sd-pf-label">University Email</label>
-                      <input type="email" className="sd-pf-input" defaultValue={user?.email || `${studentName.toLowerCase().replace(' ', '.')}@science.cu.edu.eg`} />
+                      <input
+                        type="email"
+                        className="sd-pf-input"
+                        value={profileForm.email}
+                        onChange={(e) => setProfileForm((p) => ({ ...p, email: e.target.value }))}
+                      />
                     </div>
                     <div className="sd-profile-field">
                       <label className="sd-pf-label">Department</label>
-                      <input type="text" className="sd-pf-input" defaultValue={department} readOnly />
+                      <input
+                        type="text"
+                        className="sd-pf-input"
+                        value={profileForm.department}
+                        onChange={(e) => setProfileForm((p) => ({ ...p, department: e.target.value }))}
+                      />
                     </div>
                     <div className="sd-profile-field">
                       <label className="sd-pf-label">Academic Year</label>
-                      <input type="text" className="sd-pf-input" defaultValue={academicLevel} readOnly />
+                      <input
+                        type="text"
+                        className="sd-pf-input"
+                        value={profileForm.academicYear}
+                        onChange={(e) => setProfileForm((p) => ({ ...p, academicYear: e.target.value }))}
+                      />
                     </div>
                     <div className="sd-profile-field">
                       <label className="sd-pf-label">Faculty</label>
-                      <input type="text" className="sd-pf-input" defaultValue="Faculty of Science" readOnly />
+                      <input type="text" className="sd-pf-input" value="Faculty of Science" readOnly />
                     </div>
                   </div>
-                  <button type="button" className="sd-save-profile-btn">Save Changes</button>
-                </div>
+                  {profileSavedMsg && <p className="sd-profile-feedback">{profileSavedMsg}</p>}
+                  <button type="submit" className="sd-save-profile-btn">Save Changes</button>
+                </form>
               </div>
             </div>
           )}

@@ -2045,3 +2045,90 @@
   .sd-profile-layout { flex-direction: column; align-items: stretch; }
   .sd-profile-field-grid { grid-template-columns: 1fr; }
 }
+
+.sd-cart-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+  background: var(--card-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+}
+
+.sd-cart-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.sd-cart-info strong {
+  color: var(--wine-dark);
+  font-size: 0.95rem;
+}
+
+.sd-cart-info span {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.sd-course-actions-row {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.sd-cart-toggle-btn {
+  padding: 0.55rem 0.95rem;
+  border-radius: 10px;
+  border: 1px solid var(--gold-accent);
+  background: #fbf6ec;
+  color: var(--wine-dark);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sd-cart-toggle-btn.in-cart {
+  background: var(--wine-primary);
+  color: #ffffff;
+  border-color: var(--wine-primary);
+}
+
+.sd-scan-code-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+  margin-top: 0.85rem;
+}
+
+.sd-scan-inline-msg {
+  margin-top: 0.65rem;
+  color: var(--wine-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.sd-camera-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.sd-camera-preview {
+  width: 100%;
+  max-width: 280px;
+  border-radius: 12px;
+  border: 2px solid var(--gold-accent);
+}
+
+.sd-profile-feedback {
+  color: #047857;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
