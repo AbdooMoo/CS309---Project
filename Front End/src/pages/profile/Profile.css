@@ -230,10 +230,37 @@
   gap: 1rem;
 }
 
+.sd-topbar-start {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.sd-mobile-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sd-mobile-backdrop {
+  display: none;
+}
+
 .sd-topbar-left {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  min-width: 0;
 }
 
 .sd-topbar-section {
@@ -241,12 +268,18 @@
   font-weight: 700;
   color: #ffffff;
   font-family: 'Playfair Display', Georgia, serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sd-topbar-breadcrumb {
   font-size: 0.7rem;
   color: rgba(255, 255, 255, 0.5);
   letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sd-topbar-right {
@@ -2025,25 +2058,64 @@
   .sd-courses-grid { grid-template-columns: 1fr; }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 900px) {
+  .sd-mobile-menu-btn {
+    display: inline-flex;
+  }
+  .sd-mobile-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 5, 8, 0.55);
+    z-index: 190;
+  }
   .sd-sidebar {
     position: fixed;
     left: 0;
     top: 0;
+    width: var(--sidebar-width) !important;
+    min-width: var(--sidebar-width) !important;
     height: 100vh;
     z-index: 200;
     transform: translateX(-100%);
     transition: transform 0.25s ease;
+    box-shadow: 8px 0 28px rgba(0, 0, 0, 0.28);
   }
-  .sd-root:not(.sd-sidebar-collapsed) .sd-sidebar {
+  .sd-root.sd-mobile-menu-open .sd-sidebar {
     transform: translateX(0);
   }
-  .sd-content { padding: 1.2rem; }
+  .sd-topbar {
+    padding: 0 1rem;
+    gap: 0.65rem;
+  }
+  .sd-topbar-breadcrumb {
+    display: none;
+  }
+  .sd-content { padding: 1.15rem; }
+  .sd-welcome-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 1.25rem;
+  }
+  .sd-welcome-title { font-size: 1.4rem; }
   .sd-stats-grid { grid-template-columns: 1fr 1fr; }
   .sd-id-card { min-width: unset; }
   .sd-id-body { flex-direction: column; }
   .sd-profile-layout { flex-direction: column; align-items: stretch; }
   .sd-profile-field-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .sd-stats-grid { grid-template-columns: 1fr; }
+  .sd-term-pill {
+    padding: 0.3rem 0.6rem;
+    font-size: 0.7rem;
+  }
+  .sd-home-btn {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.75rem;
+  }
 }
 
 .sd-cart-bar {

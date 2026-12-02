@@ -208,6 +208,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const [notifications, setNotifications] = useState([]);
   const [allMarkedRead, setAllMarkedRead] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settingsForm, setSettingsForm] = useState({ emailNotif: true, sessionAlerts: true, darkMode: false, language: 'English' });
   const [profileForm, setProfileForm] = useState({
     fullName: user?.fullName || '',
@@ -701,7 +702,18 @@ export default function Profile({ onNavigateHome, onLogout }) {
     : attendanceHistory.slice(0, 5);
 
   return (
-    <div className={`sd-root${sidebarCollapsed ? ' sd-sidebar-collapsed' : ''}`}>
+    <div
+      className={`sd-root${sidebarCollapsed ? ' sd-sidebar-collapsed' : ''}${
+        mobileMenuOpen ? ' sd-mobile-menu-open' : ''
+      }`}
+    >
+      {mobileMenuOpen && (
+        <div
+          className="sd-mobile-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <aside className="sd-sidebar">
         <div className="sd-sidebar-brand">
           <div className="sd-brand-logo">
@@ -720,8 +732,15 @@ export default function Profile({ onNavigateHome, onLogout }) {
           <button
             type="button"
             className="sd-collapse-btn"
-            onClick={() => setSidebarCollapsed((v) => !v)}
+            onClick={() => {
+              if (window.innerWidth <= 900) {
+                setMobileMenuOpen(false);
+              } else {
+                setSidebarCollapsed((v) => !v);
+              }
+            }}
             title={sidebarCollapsed ? 'Expand' : 'Collapse'}
+            aria-label="Toggle sidebar"
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               {sidebarCollapsed
@@ -737,7 +756,10 @@ export default function Profile({ onNavigateHome, onLogout }) {
               key={item.key}
               type="button"
               className={`sd-nav-item${activeView === item.key ? ' active' : ''}`}
-              onClick={() => setActiveView(item.key)}
+              onClick={() => {
+                setActiveView(item.key);
+                setMobileMenuOpen(false);
+              }}
               title={sidebarCollapsed ? item.label : ''}
             >
               <span className="sd-nav-dot"></span>
@@ -765,11 +787,28 @@ export default function Profile({ onNavigateHome, onLogout }) {
 
       <div className="sd-main-area">
         <header className="sd-topbar">
-          <div className="sd-topbar-left">
-            <span className="sd-topbar-section">
-              {NAV_ITEMS.find((n) => n.key === activeView)?.label || 'Dashboard'}
-            </span>
-            <span className="sd-topbar-breadcrumb">Faculty of Science &bull; Cairo University &bull; Semester 2 (2025/2026)</span>
+          <div className="sd-topbar-start">
+            <button
+              type="button"
+              className="sd-mobile-menu-btn"
+              onClick={() => {
+                setSidebarCollapsed(false);
+                setMobileMenuOpen((v) => !v);
+              }}
+              aria-label="Open navigation menu"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <div className="sd-topbar-left">
+              <span className="sd-topbar-section">
+                {NAV_ITEMS.find((n) => n.key === activeView)?.label || 'Dashboard'}
+              </span>
+              <span className="sd-topbar-breadcrumb">Faculty of Science &bull; Cairo University &bull; Semester 2 (2025/2026)</span>
+            </div>
           </div>
           <div className="sd-topbar-right">
             <div className="sd-term-pill">
