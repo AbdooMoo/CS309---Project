@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { coursesApi, sessionsApi, attendanceApi, reviewsApi, usersApi } from '../../services/api';
 import './Profile.css';
@@ -153,7 +153,6 @@ function computeStudentEnrollmentAttendance({
 export default function Profile({ onNavigateHome, onLogout }) {
   const { user, logout, updateUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
   const [activeView, setActiveView] = useState('dashboard');
   const [photoPreview, setPhotoPreview] = useState(user?.profilePicture || null);
   const [catalogCourses, setCatalogCourses] = useState([]);
@@ -173,7 +172,10 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const streamRef = useRef(null);
   const [filterCourse, setFilterCourse] = useState('all');
   const [courseSearch, setCourseSearch] = useState('');
-  const [reportCart, setReportCart] = useState([]);
+  const [favoriteCourses, setFavoriteCourses] = useState(() =>
+    Array.isArray(user?.favoriteCourses) ? user.favoriteCourses : []
+  );
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [reviewCourse, setReviewCourse] = useState('');
   const [userRating, setUserRating] = useState(0);
   const [userComment, setUserComment] = useState('');
@@ -231,9 +233,15 @@ export default function Profile({ onNavigateHome, onLogout }) {
         const prevCodes = Array.isArray(user?.enrolledCourses) ? user.enrolledCourses : [];
         const nextDates = freshUser.enrollmentDates || {};
         const prevDates = user?.enrollmentDates || {};
+        const nextFavs = Array.isArray(freshUser.favoriteCourses) ? freshUser.favoriteCourses : [];
+        const prevFavs = Array.isArray(user?.favoriteCourses) ? user.favoriteCourses : [];
+        setFavoriteCourses((prev) =>
+          JSON.stringify(prev) === JSON.stringify(nextFavs) ? prev : nextFavs
+        );
         if (
           JSON.stringify(nextCodes) !== JSON.stringify(prevCodes) ||
-          JSON.stringify(nextDates) !== JSON.stringify(prevDates)
+          JSON.stringify(nextDates) !== JSON.stringify(prevDates) ||
+          JSON.stringify(nextFavs) !== JSON.stringify(prevFavs)
         ) {
           updateUser(freshUser);
         }
@@ -378,7 +386,9 @@ export default function Profile({ onNavigateHome, onLogout }) {
         : await usersApi.enrollCourse(user._id, courseCode);
       updateUser(updated);
       if (isCurrentlyEnrolled) {
-        setReportCart((prev) => prev.filter((c) => c !== courseCode));
+        setFavoriteCourses((prev) =>
+          prev.filter((c) => String(c).toUpperCase() !== String(courseCode).toUpperCase())
+        );
       }
       setEnrollFeedback(
         isCurrentlyEnrolled
@@ -546,10 +556,35 @@ export default function Profile({ onNavigateHome, onLogout }) {
     performQrCheckIn({ sessionId: targetSession._id, qrToken: targetSession.qrToken });
   };
 
-  const toggleReportCart = (courseCode) => {
-    setReportCart((prev) =>
-      prev.includes(courseCode) ? prev.filter((c) => c !== courseCode) : [...prev, courseCode]
-    );
+  const saveFavoriteCourses = async (nextList) => {
+    setFavoriteCourses(nextList);
+    if (!user?._id) return;
+    try {
+      const updated = await usersApi.update(user._id, { favoriteCourses: nextList });
+      if (updated) {
+        updateUser(updated);
+      }
+    } catch {
+      return;
+    }
+  };
+
+  const toggleFavoriteCourse = (courseCode) => {
+    const code = String(courseCode || '').trim().toUpperCase();
+    if (!code) return;
+    const exists = favoriteCourses.some((c) => String(c).toUpperCase() === code);
+    const nextList = exists
+      ? favoriteCourses.filter((c) => String(c).toUpperCase() !== code)
+      : [...favoriteCourses, code];
+    if (nextList.length === 0) {
+      setShowFavoritesOnly(false);
+    }
+    saveFavoriteCourses(nextList);
+  };
+
+  const clearFavoriteCourses = () => {
+    setShowFavoritesOnly(false);
+    saveFavoriteCourses([]);
   };
 
   const submitReview = async () => {
@@ -1016,17 +1051,46 @@ export default function Profile({ onNavigateHome, onLogout }) {
 
               <div className="sd-cart-bar">
                 <div className="sd-cart-info">
-                  <strong>Report Cart ({reportCart.length} selected)</strong>
-                  <span>{reportCart.length > 0 ? reportCart.join(', ') : 'Select courses to generate a combined report'}</span>
+                  <strong>Favorite Courses ({favoriteCourses.length})</strong>
+                  {favoriteCourses.length > 0 ? (
+                    <div className="sd-fav-pills">
+                      {favoriteCourses.map((code) => (
+                        <span key={code} className="sd-fav-pill">
+                          <span>{code}</span>
+                          <button
+                            type="button"
+                            className="sd-fav-pill-remove"
+                            onClick={() => toggleFavoriteCourse(code)}
+                            aria-label={`Remove ${code} from favorite courses`}
+                          >
+                            &times;
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span>Mark your registered courses as favorites for quick access</span>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  className="sd-checkin-btn"
-                  disabled={reportCart.length === 0}
-                  onClick={() => navigate('/reports-builder', { state: { selectedCourses: reportCart } })}
-                >
-                  Generate Combined Report
-                </button>
+                <div className="sd-fav-actions">
+                  <button
+                    type="button"
+                    className={`sd-checkin-btn${showFavoritesOnly ? ' is-filtering' : ''}`}
+                    disabled={favoriteCourses.length === 0}
+                    onClick={() => setShowFavoritesOnly((prev) => !prev)}
+                  >
+                    {showFavoritesOnly ? 'Show All Courses' : 'Show Favorites Only'}
+                  </button>
+                  {favoriteCourses.length > 0 && (
+                    <button
+                      type="button"
+                      className="sd-course-drop-btn"
+                      onClick={clearFavoriteCourses}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
 
               {coursesList.length === 0 ? (
@@ -1038,8 +1102,18 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 </div>
               ) : (
                 <div className="sd-courses-grid">
-                  {coursesList.map((course) => {
-                    const inCart = reportCart.includes(course.code);
+                  {coursesList
+                    .filter(
+                      (course) =>
+                        !showFavoritesOnly ||
+                        favoriteCourses.some(
+                          (c) => String(c).toUpperCase() === String(course.code).toUpperCase()
+                        )
+                    )
+                    .map((course) => {
+                    const isFavorite = favoriteCourses.some(
+                      (c) => String(c).toUpperCase() === String(course.code).toUpperCase()
+                    );
                     const isBusy = enrollBusyCode === course.code;
                     return (
                     <article key={course.code} className="sd-course-card">
@@ -1083,10 +1157,10 @@ export default function Profile({ onNavigateHome, onLogout }) {
                         </button>
                         <button
                           type="button"
-                          className={`sd-cart-toggle-btn${inCart ? ' in-cart' : ''}`}
-                          onClick={() => toggleReportCart(course.code)}
+                          className={`sd-cart-toggle-btn${isFavorite ? ' in-cart' : ''}`}
+                          onClick={() => toggleFavoriteCourse(course.code)}
                         >
-                          {inCart ? 'In Report Cart' : '+ Add to Cart'}
+                          {isFavorite ? '\u2605 Favorited' : '\u2606 Add to Favorites'}
                         </button>
                         <button
                           type="button"

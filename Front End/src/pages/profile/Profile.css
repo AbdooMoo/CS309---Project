@@ -2271,3 +2271,40 @@
   display: flex;
   justify-content: flex-start;
 }
+
+.sd-fav-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.25rem;
+}
+
+.sd-fav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  background: #fbf6ec;
+  border: 1px solid var(--gold-accent);
+  color: var(--wine-dark);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.sd-fav-pill-remove {
+  border: none;
+  background: transparent;
+  color: var(--wine-primary);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.sd-fav-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}

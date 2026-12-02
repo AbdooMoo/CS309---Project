@@ -71,6 +71,10 @@ const userSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    favoriteCourses: {
+      type: [String],
+      default: [],
+    },
     enrollmentDates: {
       type: Map,
       of: Date,

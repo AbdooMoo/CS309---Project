@@ -216,6 +216,15 @@ export async function updateUserProfile(req, res) {
         )
       );
     }
+    if (Array.isArray(updates.favoriteCourses)) {
+      updates.favoriteCourses = Array.from(
+        new Set(
+          updates.favoriteCourses
+            .map((code) => String(code || '').trim().toUpperCase())
+            .filter(Boolean)
+        )
+      );
+    }
 
     const user = await User.findByIdAndUpdate(req.params.id, updates, {
       new: true,
@@ -310,6 +319,9 @@ export async function unenrollUserCourse(req, res) {
     }
 
     user.enrolledCourses = (Array.isArray(user.enrolledCourses) ? user.enrolledCourses : []).filter(
+      (code) => String(code || '').trim().toUpperCase() !== courseCode
+    );
+    user.favoriteCourses = (Array.isArray(user.favoriteCourses) ? user.favoriteCourses : []).filter(
       (code) => String(code || '').trim().toUpperCase() !== courseCode
     );
     if (user.enrollmentDates instanceof Map) {
