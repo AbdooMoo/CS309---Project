@@ -117,17 +117,37 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [settingsForm, setSettingsForm] = useState({ emailNotif: true, sessionAlerts: true, darkMode: false, language: 'English' });
   const [profileForm, setProfileForm] = useState({
-    fullName: user?.fullName || 'Sarah Ahmed',
-    email: user?.email || 'student@science.cu.edu.eg',
-    department: user?.department || 'Computer Science',
-    academicYear: user?.academicYear || '3rd Academic Level',
+    fullName: user?.fullName || '',
+    phone: user?.phone || '',
   });
   const [profileSavedMsg, setProfileSavedMsg] = useState('');
 
-  const studentName = user?.fullName || profileForm.fullName || 'Sarah Ahmed';
-  const studentId = user?.universityId || '20210145';
-  const department = user?.department || profileForm.department || 'Computer Science';
-  const academicLevel = user?.academicYear || profileForm.academicYear || '3rd Academic Level';
+  const studentName = user?.fullName || profileForm.fullName || 'Student';
+  const studentId = user?.universityId || 'Not assigned';
+  const department = user?.department || 'Computer Science';
+  const academicLevel = user?.academicYear || '3rd Academic Level';
+
+  useEffect(() => {
+    let active = true;
+    if (!user?._id) return undefined;
+    usersApi
+      .getById(user._id)
+      .then((freshUser) => {
+        if (!active || !freshUser) return;
+        updateUser(freshUser);
+        setProfileForm({
+          fullName: freshUser.fullName || '',
+          phone: freshUser.phone || '',
+        });
+        if (freshUser.profilePicture) {
+          setPhotoPreview(freshUser.profilePicture);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?._id]);
 
   const loadStudentData = useCallback(async () => {
     try {
@@ -1192,6 +1212,17 @@ export default function Profile({ onNavigateHome, onLogout }) {
                         className="sd-pf-input"
                         value={profileForm.fullName}
                         onChange={(e) => setProfileForm((p) => ({ ...p, fullName: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div className="sd-profile-field">
+                      <label className="sd-pf-label">Phone Number</label>
+                      <input
+                        type="text"
+                        className="sd-pf-input"
+                        placeholder="+20 100 000 0000"
+                        value={profileForm.phone}
+                        onChange={(e) => setProfileForm((p) => ({ ...p, phone: e.target.value }))}
                       />
                     </div>
                     <div className="sd-profile-field">
@@ -1200,30 +1231,15 @@ export default function Profile({ onNavigateHome, onLogout }) {
                     </div>
                     <div className="sd-profile-field">
                       <label className="sd-pf-label">University Email</label>
-                      <input
-                        type="email"
-                        className="sd-pf-input"
-                        value={profileForm.email}
-                        onChange={(e) => setProfileForm((p) => ({ ...p, email: e.target.value }))}
-                      />
+                      <input type="email" className="sd-pf-input" value={user?.email || ''} readOnly />
                     </div>
                     <div className="sd-profile-field">
                       <label className="sd-pf-label">Department</label>
-                      <input
-                        type="text"
-                        className="sd-pf-input"
-                        value={profileForm.department}
-                        onChange={(e) => setProfileForm((p) => ({ ...p, department: e.target.value }))}
-                      />
+                      <input type="text" className="sd-pf-input" value={department} readOnly />
                     </div>
                     <div className="sd-profile-field">
                       <label className="sd-pf-label">Academic Year</label>
-                      <input
-                        type="text"
-                        className="sd-pf-input"
-                        value={profileForm.academicYear}
-                        onChange={(e) => setProfileForm((p) => ({ ...p, academicYear: e.target.value }))}
-                      />
+                      <input type="text" className="sd-pf-input" value={academicLevel} readOnly />
                     </div>
                     <div className="sd-profile-field">
                       <label className="sd-pf-label">Faculty</label>

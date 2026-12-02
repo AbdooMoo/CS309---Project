@@ -50,6 +50,21 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
     }));
   }, [user]);
 
+  useEffect(() => {
+    let active = true;
+    if (!user?._id) return undefined;
+    usersApi
+      .getById(user._id)
+      .then((freshUser) => {
+        if (!active || !freshUser) return;
+        updateUser(freshUser);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?._id]);
+
   const notify = (type, message) => {
     if (onNotify) onNotify(type, message);
   };

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, RefreshCw, Upload, X } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
-import { usersApi } from '../../../services/api';
+import { usersApi, coursesApi } from '../../../services/api';
 import { INSTRUCTOR_PROFILE } from './instructorData';
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
@@ -44,10 +44,8 @@ function prepareUploadDataUrl(dataUrl) {
   });
 }
 
-export default function InstructorProfile({ onProfileUpdated }) {
-  const { user, updateUser } = useAuth();
-  const fileInputRef = useRef(null);
-  const [profile, setProfile] = useState({
+function mapUserToInstructorProfile(user, courseStats = null) {
+  return {
     ...INSTRUCTOR_PROFILE,
     name: user?.fullName || INSTRUCTOR_PROFILE.name,
     email: user?.email || INSTRUCTOR_PROFILE.email,
@@ -55,10 +53,22 @@ export default function InstructorProfile({ onProfileUpdated }) {
     department: user?.department || INSTRUCTOR_PROFILE.department,
     title: user?.jobTitle || INSTRUCTOR_PROFILE.title,
     phone: user?.phone || INSTRUCTOR_PROFILE.phone,
-  });
+    officeHours: user?.officeHours || INSTRUCTOR_PROFILE.officeHours,
+    office: user?.officeLocation || INSTRUCTOR_PROFILE.office,
+    researchFocus: user?.researchFocus || INSTRUCTOR_PROFILE.researchFocus,
+    coursesTaughtCount: courseStats ? courseStats.count : INSTRUCTOR_PROFILE.coursesTaughtCount,
+    totalStudentsTaught: courseStats ? courseStats.students : INSTRUCTOR_PROFILE.totalStudentsTaught,
+  };
+}
+
+export default function InstructorProfile({ onProfileUpdated }) {
+  const { user, updateUser } = useAuth();
+  const fileInputRef = useRef(null);
+  const [profile, setProfile] = useState(() => mapUserToInstructorProfile(user));
   const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState({ ...profile });
+  const [formData, setFormData] = useState(() => mapUserToInstructorProfile(user));
   const [successToast, setSuccessToast] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [uploadError, setUploadError] = useState('');
@@ -67,14 +77,31 @@ export default function InstructorProfile({ onProfileUpdated }) {
 
   useEffect(() => {
     let active = true;
-    if (!user?._id) return undefined;
-    usersApi
-      .getById(user._id)
-      .then((freshUser) => {
-        if (!active || !freshUser) return;
-        updateUser(freshUser);
-      })
-      .catch(() => {});
+    const loadFresh = async () => {
+      try {
+        const [freshUser, dbCourses] = await Promise.all([
+          user?._id ? usersApi.getById(user._id) : Promise.resolve(null),
+          coursesApi.getAll().catch(() => []),
+        ]);
+        if (!active) return;
+        const courseStats = Array.isArray(dbCourses) && dbCourses.length > 0
+          ? {
+              count: dbCourses.length,
+              students: dbCourses.reduce((sum, c) => sum + (Number(c.enrolledCount) || 45), 0),
+            }
+          : null;
+        const targetUser = freshUser || user;
+        if (freshUser) {
+          updateUser(freshUser);
+        }
+        const nextProfile = mapUserToInstructorProfile(targetUser, courseStats);
+        setProfile(nextProfile);
+        setFormData(nextProfile);
+      } catch {
+        return;
+      }
+    };
+    loadFresh();
     return () => {
       active = false;
     };
@@ -160,13 +187,29 @@ export default function InstructorProfile({ onProfileUpdated }) {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    setProfile(formData);
-    setIsEditing(false);
-    setSuccessToast(true);
-    if (onProfileUpdated) onProfileUpdated(formData);
-    setTimeout(() => setSuccessToast(false), 3500);
+    setSaveError('');
+    try {
+      if (user?._id) {
+        const updated = await usersApi.update(user._id, {
+          fullName: formData.name.trim(),
+          jobTitle: formData.title.trim(),
+          phone: formData.phone.trim(),
+          officeHours: formData.officeHours.trim(),
+          officeLocation: formData.office.trim(),
+          researchFocus: formData.researchFocus.trim(),
+        });
+        updateUser(updated);
+      }
+      setProfile(formData);
+      setIsEditing(false);
+      setSuccessToast(true);
+      if (onProfileUpdated) onProfileUpdated(formData);
+      setTimeout(() => setSuccessToast(false), 3500);
+    } catch (err) {
+      setSaveError(err.message || 'Failed to save faculty profile changes.');
+    }
   };
 
   return (
@@ -335,6 +378,28 @@ export default function InstructorProfile({ onProfileUpdated }) {
           </p>
 
           <form onSubmit={handleSave} className="profile-form-grid">
+            {saveError && <p className="live-checkin-note">{saveError}</p>}
+            <div className="modal-field-group">
+              <label className="modal-label">FULL NAME</label>
+              <input
+                type="text"
+                className="modal-input"
+                value={formData.name}
+                onChange={(e) => handleChange('name', e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="modal-field-group">
+              <label className="modal-label">ACADEMIC TITLE</label>
+              <input
+                type="text"
+                className="modal-input"
+                value={formData.title}
+                onChange={(e) => handleChange('title', e.target.value)}
+              />
+            </div>
+
             <div className="modal-field-group">
               <label className="modal-label">OFFICE HOURS</label>
               <input
