@@ -9,7 +9,6 @@ import {
   Edit3,
   Trash2,
   BookOpen,
-  Info,
 } from 'lucide-react';
 import { usersApi } from '../../../services/api';
 import ConfirmationModal from './ConfirmationModal';
@@ -61,6 +60,8 @@ export default function UserManagement({
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [pendingUpdate, setPendingUpdate] = useState(null);
+  const [selectedEnrollCode, setSelectedEnrollCode] = useState('');
+  const [enrollmentBusy, setEnrollmentBusy] = useState(false);
 
   useEffect(() => {
     const state = location.state;
@@ -127,6 +128,90 @@ export default function UserManagement({
       return false;
     });
   }, [selectedUser, courses]);
+
+  const studentEnrolledCourses = useMemo(() => {
+    if (!selectedUser || normalizeText(selectedUser.role) !== 'student') {
+      return [];
+    }
+    const codes = Array.isArray(selectedUser.enrolledCourses)
+      ? selectedUser.enrolledCourses
+      : [];
+    return codes.map((rawCode) => {
+      const code = String(rawCode || '').trim().toUpperCase();
+      const matched = courses.find(
+        (c) => String(c.code || '').trim().toUpperCase() === code
+      );
+      return {
+        code,
+        course: matched || null,
+      };
+    });
+  }, [selectedUser, courses]);
+
+  const studentAvailableCourses = useMemo(() => {
+    if (!selectedUser || normalizeText(selectedUser.role) !== 'student') {
+      return [];
+    }
+    const enrolledSet = new Set(
+      (Array.isArray(selectedUser.enrolledCourses)
+        ? selectedUser.enrolledCourses
+        : []
+      ).map((c) => String(c || '').trim().toUpperCase())
+    );
+    return courses.filter(
+      (c) => !enrolledSet.has(String(c.code || '').trim().toUpperCase())
+    );
+  }, [selectedUser, courses]);
+
+  const handleEnrollStudentCourse = async () => {
+    if (!selectedUser || !selectedEnrollCode || enrollmentBusy) return;
+    setEnrollmentBusy(true);
+    try {
+      const updated = await usersApi.enrollCourse(
+        selectedUser._id,
+        selectedEnrollCode
+      );
+      setUsers((prev) =>
+        prev.map((item) => (item._id === updated._id ? updated : item))
+      );
+      setSelectedUser(updated);
+      onNotify(
+        'success',
+        `Enrolled ${updated.fullName} in ${selectedEnrollCode}.`
+      );
+      setSelectedEnrollCode('');
+    } catch (error) {
+      onNotify('error', error.message || 'Failed to enroll student in course.');
+    } finally {
+      setEnrollmentBusy(false);
+    }
+  };
+
+  const handleUnenrollStudentCourse = async (courseCode) => {
+    if (!selectedUser || !courseCode || enrollmentBusy) return;
+    setEnrollmentBusy(true);
+    try {
+      const updated = await usersApi.unenrollCourse(
+        selectedUser._id,
+        courseCode
+      );
+      setUsers((prev) =>
+        prev.map((item) => (item._id === updated._id ? updated : item))
+      );
+      setSelectedUser(updated);
+      onNotify(
+        'success',
+        `Removed ${courseCode} from ${updated.fullName}'s enrolled courses.`
+      );
+    } catch (error) {
+      onNotify(
+        'error',
+        error.message || 'Failed to remove course from student.'
+      );
+    } finally {
+      setEnrollmentBusy(false);
+    }
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -649,13 +734,70 @@ export default function UserManagement({
 
               {normalizeText(selectedUser.role) === 'student' && (
                 <div className="admin-detail-section">
-                  <h4>Enrolled Courses</h4>
-                  <div className="admin-detail-notice" role="note">
-                    <Info size={16} aria-hidden="true" />
-                    <span>
-                      Enrolled courses cannot be listed because the current backend User and Course schemas do not define a student-course enrollment relationship.
-                    </span>
-                  </div>
+                  <h4>Enrolled Courses ({studentEnrolledCourses.length})</h4>
+                  {studentAvailableCourses.length > 0 && (
+                    <div className="admin-enroll-bar">
+                      <select
+                        value={selectedEnrollCode}
+                        onChange={(e) => setSelectedEnrollCode(e.target.value)}
+                        aria-label="Select course to enroll student"
+                      >
+                        <option value="">Select a course to add...</option>
+                        {studentAvailableCourses.map((c) => (
+                          <option key={c._id || c.code} value={c.code}>
+                            {c.code} &ndash; {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={!selectedEnrollCode || enrollmentBusy}
+                        onClick={handleEnrollStudentCourse}
+                      >
+                        <Plus size={14} aria-hidden="true" />
+                        <span>Enroll</span>
+                      </button>
+                    </div>
+                  )}
+                  {studentEnrolledCourses.length === 0 ? (
+                    <div className="admin-detail-notice" role="note">
+                      <BookOpen size={16} aria-hidden="true" />
+                      <span>This student has not registered for any courses yet.</span>
+                    </div>
+                  ) : (
+                    <ul className="admin-sublist">
+                      {studentEnrolledCourses.map(({ code, course }) => (
+                        <li key={code} className="admin-sublist-item">
+                          <div>
+                            <strong>
+                              {course ? `${course.code} \u2013 ${course.name}` : code}
+                            </strong>
+                            <small>
+                              {course
+                                ? `${course.department || 'Department'}${
+                                    course.schedule ? ` · ${course.schedule}` : ''
+                                  }`
+                                : 'Course record not found in catalog'}
+                            </small>
+                          </div>
+                          <span className="admin-sublist-actions">
+                            <span className="admin-code-pill">{code}</span>
+                            <button
+                              type="button"
+                              className="btn btn-danger-outline btn-sm admin-action-btn"
+                              disabled={enrollmentBusy}
+                              onClick={() => handleUnenrollStudentCourse(code)}
+                              aria-label={`Remove ${code} from ${selectedUser.fullName}`}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                              <span>Remove</span>
+                            </button>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
 

@@ -161,15 +161,33 @@ export default function InstructorDashboard({ onLogout }) {
       const coursesArr = Array.isArray(dbCourses) ? dbCourses : [];
       const usersArr = Array.isArray(dbUsers) ? dbUsers : [];
       const studentUsersRaw = usersArr.filter((u) => u.role === 'student');
-      const studentCount = studentUsersRaw.length;
-      setRealStudentCount(studentCount);
+      setRealStudentCount(studentUsersRaw.length);
+
+      const courseEnrolledCountMap = new Map();
+      coursesArr.forEach((c) => {
+        const code = String(c.code || '').trim().toUpperCase();
+        const enrolledForCourse = studentUsersRaw.filter(
+          (u) =>
+            Array.isArray(u.enrolledCourses) &&
+            u.enrolledCourses.some((x) => String(x || '').trim().toUpperCase() === code)
+        ).length;
+        courseEnrolledCountMap.set(code, enrolledForCourse);
+      });
 
       const mappedRecords = recordsArr.map(mapRecord);
       setRecords(mappedRecords);
 
-      setCourses(coursesArr.map((c) => mapCourse(c, studentCount, sessionsArr, recordsArr)));
+      setCourses(
+        coursesArr.map((c) => {
+          const code = String(c.code || '').trim().toUpperCase();
+          return mapCourse(c, courseEnrolledCountMap.get(code) || 0, sessionsArr, recordsArr);
+        })
+      );
 
-      const mappedSessions = sessionsArr.map((s) => mapSession(s, recordsArr, studentCount));
+      const mappedSessions = sessionsArr.map((s) => {
+        const code = String(s.courseCode || '').trim().toUpperCase();
+        return mapSession(s, recordsArr, courseEnrolledCountMap.get(code) || 0);
+      });
       setSessions(mappedSessions);
       setProjectingSession((current) => {
         if (!current) return null;
@@ -177,16 +195,25 @@ export default function InstructorDashboard({ onLogout }) {
         return updated ? { ...current, ...updated } : current;
       });
 
-      const allCourseCodes = coursesArr.map((c) => c.code);
-      const totalSessionsCount = sessionsArr.length;
       const mappedStudents = studentUsersRaw.map((u, idx) => {
-        const stuRecords = mappedRecords.filter((r) => r.academicId === u.universityId);
+        const userEnrolled = Array.isArray(u.enrolledCourses)
+          ? u.enrolledCourses.map((x) => String(x || '').trim().toUpperCase()).filter(Boolean)
+          : [];
+        const userEnrolledSet = new Set(userEnrolled);
+        const userSessionsCount = sessionsArr.filter((s) =>
+          userEnrolledSet.has(String(s.courseCode || '').trim().toUpperCase())
+        ).length;
+        const stuRecords = mappedRecords.filter(
+          (r) =>
+            r.academicId === u.universityId &&
+            userEnrolledSet.has(String(r.courseCode || '').trim().toUpperCase())
+        );
         const attendedSessions = stuRecords.filter((r) => r.status === 'Present' || r.status === 'Late').length;
         const excusedSessions = stuRecords.filter((r) => r.status === 'Excused').length;
         const explicitAbsent = stuRecords.filter((r) => r.status === 'Absent').length;
-        const absentSessions = Math.max(explicitAbsent, Math.max(0, totalSessionsCount - attendedSessions - excusedSessions));
+        const absentSessions = Math.max(explicitAbsent, Math.max(0, userSessionsCount - attendedSessions - excusedSessions));
         const overallAttendance =
-          totalSessionsCount > 0 ? Math.min(100, Math.round((attendedSessions / totalSessionsCount) * 100)) : 0;
+          userSessionsCount > 0 ? Math.min(100, Math.round((attendedSessions / userSessionsCount) * 100)) : 0;
         return {
           id: u._id || `STU-${idx}`,
           name: u.fullName,
@@ -195,7 +222,7 @@ export default function InstructorDashboard({ onLogout }) {
           phone: u.phone || '',
           department: u.department || 'Computer Science',
           level: u.academicYear || '3rd Year',
-          coursesEnrolled: allCourseCodes,
+          coursesEnrolled: userEnrolled,
           overallAttendance,
           attendedSessions,
           excusedSessions,

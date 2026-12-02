@@ -1686,6 +1686,31 @@
   color: var(--admin-text-muted);
 }
 
+.admin-sublist-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+.admin-enroll-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.admin-enroll-bar select {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: #ffffff;
+  color: var(--admin-text-main);
+  font-size: 0.85rem;
+}
+
 .admin-confirm-modal {
   width: min(100%, 460px);
 }
