@@ -48,6 +48,21 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    officeHours: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    officeLocation: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    researchFocus: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     profilePicture: {
       type: String,
       default: '',
