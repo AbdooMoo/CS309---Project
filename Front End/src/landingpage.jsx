@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, getHomePathForRole } from './context/AuthContext';
+import { coursesApi, sessionsApi, attendanceApi, usersApi, reviewsApi } from './services/api';
 import LogOutConfirmModal from './pages/dashboards/instructor/modals/LogOutConfirmModal';
 import {
   ArrowDown,
@@ -147,6 +148,10 @@ function LandingPage() {
   const navigate = useNavigate();
   const [selectedCourses, setSelectedCourses] = useState([]);
   const [courseSearch, setCourseSearch] = useState('');
+  const [liveCourses, setLiveCourses] = useState(courses);
+  const [liveReviews, setLiveReviews] = useState(reviews);
+  const [heroSession, setHeroSession] = useState({ code: 'CS 301', name: 'WEB BASICS', checkedIn: 0 });
+  const [avgRating, setAvgRating] = useState('4.9');
   const [previewSeconds, setPreviewSeconds] = useState(15);
   const [demoOpen, setDemoOpen] = useState(false);
   const [demoSeconds, setDemoSeconds] = useState(60);
@@ -154,6 +159,72 @@ function LandingPage() {
   const [showDuplicate, setShowDuplicate] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      coursesApi.getAll().catch(() => []),
+      sessionsApi.getAll().catch(() => []),
+      attendanceApi.getAll().catch(() => []),
+      usersApi.getAll().catch(() => []),
+      reviewsApi.getAll().catch(() => []),
+    ]).then(([dbCourses, dbSessions, dbRecords, dbUsers, dbReviews]) => {
+      if (!active) return;
+      const sessionsArr = Array.isArray(dbSessions) ? dbSessions : [];
+      const recordsArr = Array.isArray(dbRecords) ? dbRecords : [];
+      const studentCount = Array.isArray(dbUsers)
+        ? dbUsers.filter((u) => u.role === 'student').length
+        : 0;
+
+      if (Array.isArray(dbCourses) && dbCourses.length > 0) {
+        setLiveCourses(
+          dbCourses.map((c) => {
+            const cSessions = sessionsArr.filter((s) => s.courseCode === c.code);
+            const cRecords = recordsArr.filter(
+              (r) => r.courseCode === c.code && (r.status === 'Present' || r.status === 'Late')
+            );
+            const denom = cSessions.length * Math.max(1, studentCount);
+            const pct = cSessions.length > 0 && studentCount > 0
+              ? Math.min(100, Math.round((cRecords.length / denom) * 100))
+              : 0;
+            return {
+              id: c.code,
+              code: c.code,
+              name: c.name,
+              sessions: cSessions.length,
+              rate: `${pct}%`,
+            };
+          })
+        );
+      }
+
+      const activeSess = sessionsArr.find((s) => s.status === 'Live') || sessionsArr[0];
+      if (activeSess) {
+        const count = recordsArr.filter((r) => String(r.sessionId) === String(activeSess._id)).length;
+        setHeroSession({
+          code: activeSess.courseCode,
+          name: activeSess.courseName.toUpperCase(),
+          checkedIn: count,
+        });
+      } else {
+        setHeroSession((prev) => ({ ...prev, checkedIn: recordsArr.length }));
+      }
+
+      if (Array.isArray(dbReviews) && dbReviews.length > 0) {
+        const mappedReviews = dbReviews.slice(0, 3).map((r) => ({
+          quote: r.comment,
+          name: r.author || 'Student',
+          course: r.course,
+        }));
+        setLiveReviews(mappedReviews);
+        const avg = dbReviews.reduce((s, r) => s + (Number(r.rating) || 5), 0) / dbReviews.length;
+        setAvgRating(avg.toFixed(1));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -200,12 +271,12 @@ function LandingPage() {
   const reportState = { selectedCourses };
   const normalizedCourseSearch = courseSearch.trim().toLowerCase();
   const filteredCourses = normalizedCourseSearch
-    ? courses.filter(
+    ? liveCourses.filter(
         (course) =>
           course.name.toLowerCase().includes(normalizedCourseSearch) ||
           course.code.toLowerCase().includes(normalizedCourseSearch)
       )
-    : courses;
+    : liveCourses;
 
   return (
     <div className="landing-page">
@@ -287,7 +358,7 @@ function LandingPage() {
                 </div>
                 <div className="preview-course">
                   <div>
-                    <span className="preview-course-code">CS 301 · WEB BASICS</span>
+                    <span className="preview-course-code">{heroSession.code} · {heroSession.name}</span>
                     <h2>Attendance check-in</h2>
                     <p>Dynamic code · refreshes automatically</p>
                   </div>
@@ -302,7 +373,7 @@ function LandingPage() {
                     <small><ShieldCheck size={13} /> Secure for this class only</small>
                   </div>
                 </div>
-                <div className="preview-footer"><span><UsersRound size={14} /> 28 checked in</span><span className="preview-live-pulse" /> Updating live</div>
+                <div className="preview-footer"><span><UsersRound size={14} /> {heroSession.checkedIn} checked in</span><span className="preview-live-pulse" /> Updating live</div>
               </div>
               <div className="digital-id-card">
                 <div className="id-card-heading"><span>FACULTY OF SCIENCE</span><ShieldCheck size={16} /></div>
@@ -489,11 +560,11 @@ function LandingPage() {
           <div className="content-width">
             <div className="review-heading-row">
               <div className="section-heading"><span className="section-kicker">BETTER CLASSROOM ROUTINES</span><h2>Students say it best.</h2></div>
-              <div className="review-rating"><span aria-label="5 out of 5 stars">★★★★★</span><strong>4.9 / 5</strong><small>Student experience</small></div>
+              <div className="review-rating"><span aria-label="5 out of 5 stars">★★★★★</span><strong>{avgRating} / 5</strong><small>Student experience</small></div>
             </div>
             <div className="review-grid">
-              {reviews.map((review) => (
-                <article className="review-card" key={review.name}>
+              {liveReviews.map((review, index) => (
+                <article className="review-card" key={`${review.name}-${index}`}>
                   <div className="review-stars" aria-label="5 out of 5 stars">★★★★★</div>
                   <blockquote>“{review.quote}”</blockquote>
                   <div className="review-author"><span className="review-avatar">{review.name.charAt(0)}</span><div><strong>{review.name}</strong><span>{review.course}</span></div><CheckCircle2 className="review-verified" size={16} aria-label="Verified student" /></div>

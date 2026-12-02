@@ -7,7 +7,7 @@ import Profile from './pages/profile/Profile';
 import InstructorDashboard from './pages/dashboards/instructor/InstructorDashboard';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import { useAuth, getHomePathForRole } from './context/AuthContext';
-import { coursesApi } from './services/api';
+import { coursesApi, sessionsApi, attendanceApi, usersApi } from './services/api';
 import { ArrowLeft, ArrowRight, BookOpen } from 'lucide-react';
 import './App.css';
 
@@ -55,21 +55,38 @@ function DestinationPage() {
   const [allCourses, setAllCourses] = useState(FALLBACK_REPORT_COURSES);
 
   useEffect(() => {
-    coursesApi
-      .getAll()
-      .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setAllCourses(
-            data.map((c) => ({
+    Promise.all([
+      coursesApi.getAll().catch(() => []),
+      sessionsApi.getAll().catch(() => []),
+      attendanceApi.getAll().catch(() => []),
+      usersApi.getAll().catch(() => []),
+    ]).then(([dbCourses, dbSessions, dbRecords, dbUsers]) => {
+      const sessionsArr = Array.isArray(dbSessions) ? dbSessions : [];
+      const recordsArr = Array.isArray(dbRecords) ? dbRecords : [];
+      const studentCount = Array.isArray(dbUsers)
+        ? dbUsers.filter((u) => u.role === 'student').length
+        : 0;
+      if (Array.isArray(dbCourses) && dbCourses.length > 0) {
+        setAllCourses(
+          dbCourses.map((c) => {
+            const cSessions = sessionsArr.filter((s) => s.courseCode === c.code);
+            const cRecords = recordsArr.filter(
+              (r) => r.courseCode === c.code && (r.status === 'Present' || r.status === 'Late')
+            );
+            const denom = cSessions.length * Math.max(1, studentCount);
+            const pct = cSessions.length > 0 && studentCount > 0
+              ? Math.min(100, Math.round((cRecords.length / denom) * 100))
+              : 0;
+            return {
               code: normalizeCode(c.code),
               name: c.name,
-              sessionsCount: c.sessionsCount || 18,
-              rate: '90%',
-            }))
-          );
-        }
-      })
-      .catch(() => {});
+              sessionsCount: cSessions.length,
+              rate: `${pct}%`,
+            };
+          })
+        );
+      }
+    });
   }, []);
 
   const toggleReportCourse = (code) => {
