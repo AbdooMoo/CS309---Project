@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { usersApi, coursesApi, sessionsApi, attendanceApi } from '../../services/api';
+import { usersApi, coursesApi, sessionsApi, attendanceApi, reviewsApi } from '../../services/api';
 import AdminLayout from './AdminLayout';
 import AdminProfile from './AdminProfile';
 import AdminSecurity from './components/AdminSecurity';
@@ -10,6 +10,7 @@ import UserManagement from './components/UserManagement';
 import CourseManagement from './components/CourseManagement';
 import SessionsManagement from './components/SessionsManagement';
 import AttendanceManagement from './components/AttendanceManagement';
+import ReviewsManagement from './components/ReviewsManagement';
 import ConfirmationModal from './components/ConfirmationModal';
 import './AdminLayout.css';
 
@@ -28,6 +29,9 @@ const PAGE_METADATA = {
   },
   attendance: {
     title: 'Attendance Records',
+  },
+  reviews: {
+    title: 'Student Reviews',
   },
   profile: {
     title: 'My Profile',
@@ -55,6 +59,7 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
   const [courses, setCourses] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [records, setRecords] = useState([]);
+  const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState('');
   const [toast, setToast] = useState(null);
@@ -76,16 +81,18 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
     setLoading(true);
     setApiError('');
     try {
-      const [u, c, s, r] = await Promise.all([
+      const [u, c, s, r, rev] = await Promise.all([
         usersApi.getAll(),
         coursesApi.getAll(),
         sessionsApi.getAll(),
         attendanceApi.getAll(),
+        reviewsApi.getAll().catch(() => []),
       ]);
       setUsers(Array.isArray(u) ? u : []);
       setCourses(Array.isArray(c) ? c : []);
       setSessions(Array.isArray(s) ? s : []);
       setRecords(Array.isArray(r) ? r : []);
+      setReviews(Array.isArray(rev) ? rev : []);
     } catch (error) {
       const message = error?.message || 'Unable to load dashboard data from the server.';
       setApiError(message);
@@ -193,6 +200,18 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
               records={records}
               setRecords={setRecords}
               sessions={sessions}
+              courses={courses}
+              loading={loading}
+              onNotify={notify}
+            />
+          }
+        />
+        <Route
+          path="reviews"
+          element={
+            <ReviewsManagement
+              reviews={reviews}
+              setReviews={setReviews}
               courses={courses}
               loading={loading}
               onNotify={notify}

@@ -1,0 +1,258 @@
+import React, { useState, useMemo } from 'react';
+import { MessageSquare, Search, Star, Trash2, X } from 'lucide-react';
+import { reviewsApi } from '../../../services/api';
+import ConfirmationModal from './ConfirmationModal';
+import { matchesSearch, normalizeText } from '../utils/adminHelpers';
+
+export default function ReviewsManagement({
+  reviews = [],
+  setReviews,
+  courses = [],
+  loading,
+  onNotify,
+}) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [courseFilter, setCourseFilter] = useState('all');
+  const [ratingFilter, setRatingFilter] = useState('all');
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const courseOptions = useMemo(() => {
+    const set = new Set();
+    courses.forEach((c) => {
+      if (c.code) set.add(c.code.toUpperCase());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [courses]);
+
+  const filteredReviews = useMemo(() => {
+    return reviews.filter((r) => {
+      if (
+        courseFilter !== 'all' &&
+        !normalizeText(r.course).includes(normalizeText(courseFilter))
+      ) {
+        return false;
+      }
+      if (ratingFilter !== 'all' && Number(r.rating) !== Number(ratingFilter)) {
+        return false;
+      }
+      const stu = r.studentDetails || {};
+      return matchesSearch(
+        [
+          stu.fullName,
+          stu.universityId,
+          stu.email,
+          stu.department,
+          stu.academicYear,
+          r.author,
+          r.studentId,
+          r.course,
+          r.comment,
+        ],
+        searchQuery
+      );
+    });
+  }, [reviews, courseFilter, ratingFilter, searchQuery]);
+
+  const hasActiveFilters =
+    Boolean(searchQuery) || courseFilter !== 'all' || ratingFilter !== 'all';
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setCourseFilter('all');
+    setRatingFilter('all');
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete || deleting) return;
+    setDeleting(true);
+    try {
+      await reviewsApi.remove(pendingDelete.id);
+      setReviews((prev) => prev.filter((item) => item._id !== pendingDelete.id));
+      if (onNotify) onNotify('info', `Deleted review from ${pendingDelete.label}.`);
+      setPendingDelete(null);
+    } catch (error) {
+      if (onNotify) onNotify('error', error.message || 'Failed to delete review.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div className="admin-module">
+      <section className="admin-panel">
+        <div className="admin-panel-header">
+          <div>
+            <h2>Student Reviews ({filteredReviews.length})</h2>
+            <p>View student feedback with full student details and manage review records</p>
+          </div>
+        </div>
+
+        <div className="admin-toolbar">
+          <div className="admin-search-box">
+            <Search size={16} className="admin-search-icon" aria-hidden="true" />
+            <input
+              type="text"
+              className="admin-search-input"
+              placeholder="Search by student name, ID, email, course, or comment..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="admin-search-clear"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          <div className="admin-filter-group">
+            <select
+              className="admin-filter-select"
+              value={courseFilter}
+              onChange={(e) => setCourseFilter(e.target.value)}
+              aria-label="Filter by course"
+            >
+              <option value="all">All Courses</option>
+              {courseOptions.map((code) => (
+                <option key={code} value={code}>{code}</option>
+              ))}
+            </select>
+            <select
+              className="admin-filter-select"
+              value={ratingFilter}
+              onChange={(e) => setRatingFilter(e.target.value)}
+              aria-label="Filter by rating"
+            >
+              <option value="all">All Ratings</option>
+              <option value="5">5 Stars</option>
+              <option value="4">4 Stars</option>
+              <option value="3">3 Stars</option>
+              <option value="2">2 Stars</option>
+              <option value="1">1 Star</option>
+            </select>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="admin-empty-box">
+            <p>Loading student reviews...</p>
+          </div>
+        ) : filteredReviews.length === 0 ? (
+          <div className="admin-empty-box">
+            <MessageSquare size={24} aria-hidden="true" />
+            <p>
+              {hasActiveFilters
+                ? 'No student reviews match the selected filters.'
+                : 'No student reviews submitted yet.'}
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={resetFilters}
+              >
+                Reset Filters
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Student ID</th>
+                  <th>Department &amp; Level</th>
+                  <th>Course</th>
+                  <th>Rating</th>
+                  <th>Comment</th>
+                  <th>Date</th>
+                  <th className="admin-actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredReviews.map((r) => {
+                  const stu = r.studentDetails || {};
+                  const stuName = stu.fullName || r.author || 'Student';
+                  const stuId = stu.universityId || r.studentId || '-';
+                  return (
+                    <tr key={r._id}>
+                      <td>
+                        <strong>{stuName}</strong>
+                        {stu.email && (
+                          <div style={{ fontSize: '0.76rem', color: '#6b7280' }}>{stu.email}</div>
+                        )}
+                      </td>
+                      <td>
+                        <span className="admin-code-pill">{stuId}</span>
+                      </td>
+                      <td>
+                        <div>{stu.department || 'Computer Science'}</div>
+                        <div style={{ fontSize: '0.76rem', color: '#6b7280' }}>
+                          {stu.academicYear || 'Student'}
+                        </div>
+                      </td>
+                      <td>
+                        <strong>{r.course}</strong>
+                        <div style={{ fontSize: '0.76rem', color: '#6b7280' }}>{r.session || 'Latest'}</div>
+                      </td>
+                      <td>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 700 }}>
+                          <Star size={14} fill="#C49A52" stroke="#C49A52" />
+                          {r.rating} / 5
+                        </span>
+                      </td>
+                      <td style={{ maxWidth: '280px' }}>{r.comment}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{r.date || '-'}</td>
+                      <td className="admin-actions-cell">
+                        <div className="admin-row-actions">
+                          <button
+                            type="button"
+                            className="btn btn-danger-outline btn-sm admin-action-btn"
+                            onClick={() =>
+                              setPendingDelete({
+                                id: r._id,
+                                label: `${stuName} (${r.course})`,
+                              })
+                            }
+                            aria-label={`Delete review by ${stuName}`}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <ConfirmationModal
+        open={Boolean(pendingDelete)}
+        title="Are you sure you want to delete this review?"
+        description={
+          pendingDelete
+            ? `You are about to permanently delete the review by ${pendingDelete.label}.`
+            : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        loadingLabel="Deleting..."
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!deleting) setPendingDelete(null);
+        }}
+      />
+    </div>
+  );
+}

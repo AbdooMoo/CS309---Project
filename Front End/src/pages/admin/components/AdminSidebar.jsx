@@ -6,6 +6,7 @@ import {
   BookOpen,
   CalendarClock,
   ClipboardCheck,
+  MessageSquare,
   UserCheck,
   ShieldCheck,
   LogOut,
@@ -21,6 +22,7 @@ const MAIN_MENU_ITEMS = [
   { id: 'courses', label: 'Course Management', to: '/admin/courses', Icon: BookOpen },
   { id: 'sessions', label: 'Sessions Management', to: '/admin/sessions', Icon: CalendarClock },
   { id: 'attendance', label: 'Attendance Records', to: '/admin/attendance', Icon: ClipboardCheck },
+  { id: 'reviews', label: 'Student Reviews', to: '/admin/reviews', Icon: MessageSquare },
 ];
 
 const ACCOUNT_ITEMS = [
