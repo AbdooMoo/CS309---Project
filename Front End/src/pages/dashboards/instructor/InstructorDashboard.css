@@ -30,90 +30,157 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  height: 78px;
-  background: rgba(255, 255, 255, .94);
-  border-bottom: 1px solid rgba(233, 226, 218, .8);
-  backdrop-filter: blur(16px);
+  height: 72px;
+  background: linear-gradient(135deg, var(--wine-dark) 0%, var(--wine-mid) 100%);
+  border-bottom: 2px solid var(--gold);
+  box-shadow: 0 4px 16px rgba(45, 17, 23, 0.14);
 }
 
 .instructor-header-inner {
-  width: min(1240px, calc(100% - 64px));
+  width: min(1280px, calc(100% - 56px));
   height: 100%;
   margin: 0 auto;
   display: flex;
   align-items: center;
-  gap: 30px;
+  gap: 24px;
 }
 
 .instructor-brand {
   flex-shrink: 0;
 }
 
+.instructor-brand .brand-mark {
+  background: var(--wine);
+  color: var(--gold);
+  border: 1px solid rgba(196, 154, 82, 0.45);
+  border-radius: 10px;
+}
+
+.instructor-brand .brand-copy strong {
+  color: #ffffff;
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.instructor-brand .brand-copy small {
+  color: var(--gold);
+}
+
+.instructor-header .mobile-menu-toggle {
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+
 .instructor-nav {
   flex: 1;
   justify-content: center;
-  gap: 22px;
+  gap: 8px;
 }
 
 .instructor-nav button {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 0;
+  gap: 7px;
+  padding: 8px 13px;
   border: 0;
-  color: #5e5859;
+  border-radius: 10px;
+  color: rgba(255, 255, 255, 0.74);
   background: transparent;
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: color .2s ease;
+  transition: color .18s ease, background-color .18s ease;
 }
 
-.instructor-nav button:hover,
+.instructor-nav button:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .instructor-nav button.active {
-  color: var(--wine);
+  color: #ffffff;
+  font-weight: 600;
+  background: rgba(196, 154, 82, 0.18);
 }
 
 .instructor-nav button.active::after {
   position: absolute;
-  right: 0;
-  bottom: -7px;
-  left: 0;
+  right: 10px;
+  bottom: 2px;
+  left: 10px;
   height: 2px;
-  background: var(--wine);
+  border-radius: 2px;
+  background: var(--gold);
   content: '';
 }
 
 .instructor-header-actions {
   flex-shrink: 0;
-  gap: 9px;
+  gap: 10px;
 }
 
 .instructor-header-actions .button {
   font-family: inherit;
+  border-radius: 10px;
+}
+
+.instructor-header-actions .button-primary {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--wine-dark);
+  font-weight: 700;
+}
+
+.instructor-header-actions .button-primary:hover {
+  background: #d4b07a;
+  border-color: #d4b07a;
+}
+
+.instructor-page .button-primary {
+  background: var(--wine);
+  border-color: var(--wine);
+  color: #ffffff;
+  border-radius: 12px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(90, 24, 40, 0.15);
+  transition: background-color .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.instructor-page .button-primary:hover:not(:disabled) {
+  background: var(--wine-hover);
+  border-color: var(--wine-hover);
+  transform: translateY(-1px);
 }
 
 .instructor-page .button-secondary {
-  border-color: #dfcfd0;
-  color: var(--wine);
-  background: #fff;
+  border-color: var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: #ffffff;
+  font-weight: 600;
 }
 
-.instructor-page .button-secondary:hover {
-  border-color: #bd9fa4;
-  background: #fbf7f6;
+.instructor-page .button-secondary:hover:not(:disabled) {
+  border-color: #dbc9b5;
+  background: #f7f3ec;
 }
 
 .sign-out-button {
-  color: #5f5758;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.sign-out-button:hover {
+  color: #fecaca;
+  background: rgba(220, 38, 38, 0.18);
 }
 
 .instructor-main {
-  padding-top: 47px;
-  padding-bottom: 76px;
+  padding-top: 32px;
+  padding-bottom: 64px;
 }
 
 .instructor-page-heading {
@@ -866,26 +933,27 @@
 }
 
 .instructor-header-avatar-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   padding: 0;
-  border: 1px solid #dfcfd0;
+  border: 2px solid var(--gold);
   border-radius: 50%;
   overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--wine-pale);
-  color: var(--wine);
-  font-size: 11px;
+  background: var(--wine);
+  color: var(--gold);
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
-  transition: border-color .2s ease;
+  transition: transform .18s ease, box-shadow .18s ease;
 }
 
 .instructor-header-avatar-btn:hover {
-  border-color: var(--wine);
+  transform: scale(1.05);
+  box-shadow: 0 0 0 3px rgba(196, 154, 82, 0.25);
 }
 
 .instructor-header-avatar-img {
