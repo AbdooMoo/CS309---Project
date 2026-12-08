@@ -102,7 +102,15 @@ export const authApi = {
 };
 
 export const usersApi = {
-  getAll: () => apiRequest('/users'),
+  getAll: (params = {}) => {
+    const query = new URLSearchParams();
+    if (params?.role) query.set('role', params.role);
+    if (params?.search && String(params.search).trim()) {
+      query.set('search', String(params.search).trim());
+    }
+    const qs = query.toString();
+    return apiRequest(`/users${qs ? `?${qs}` : ''}`);
+  },
   getById: (id, email) =>
     apiRequest(`/users/${id}${email ? `?email=${encodeURIComponent(email)}` : ''}`),
   getByCode: (universityId) => apiRequest(`/users/by-code/${encodeURIComponent(universityId)}`),
@@ -134,7 +142,14 @@ export const usersApi = {
 };
 
 export const coursesApi = {
-  getAll: () => apiRequest('/courses'),
+  getAll: (params = {}) => {
+    const query = new URLSearchParams();
+    if (params?.search && String(params.search).trim()) {
+      query.set('search', String(params.search).trim());
+    }
+    const qs = query.toString();
+    return apiRequest(`/courses${qs ? `?${qs}` : ''}`);
+  },
   create: (payload) =>
     apiRequest('/courses', {
       method: 'POST',
@@ -152,7 +167,14 @@ export const coursesApi = {
 };
 
 export const sessionsApi = {
-  getAll: () => apiRequest('/sessions'),
+  getAll: (params = {}) => {
+    const query = new URLSearchParams();
+    if (params?.search && String(params.search).trim()) {
+      query.set('search', String(params.search).trim());
+    }
+    const qs = query.toString();
+    return apiRequest(`/sessions${qs ? `?${qs}` : ''}`);
+  },
   create: (payload) =>
     apiRequest('/sessions', {
       method: 'POST',
@@ -170,7 +192,20 @@ export const sessionsApi = {
 };
 
 export const attendanceApi = {
-  getAll: (query = '') => apiRequest(`/attendance${query}`),
+  getAll: (params = '') => {
+    if (typeof params === 'string') {
+      return apiRequest(`/attendance${params}`);
+    }
+    const query = new URLSearchParams();
+    if (params?.courseCode) query.set('courseCode', params.courseCode);
+    if (params?.sessionId) query.set('sessionId', params.sessionId);
+    if (params?.studentId) query.set('studentId', params.studentId);
+    if (params?.search && String(params.search).trim()) {
+      query.set('search', String(params.search).trim());
+    }
+    const qs = query.toString();
+    return apiRequest(`/attendance${qs ? `?${qs}` : ''}`);
+  },
   create: (payload) =>
     apiRequest('/attendance', {
       method: 'POST',
@@ -197,6 +232,9 @@ export const reviewsApi = {
     const query = new URLSearchParams();
     if (params.includeAll) query.set('includeAll', 'true');
     if (params.status) query.set('status', params.status);
+    if (params.search && String(params.search).trim()) {
+      query.set('search', String(params.search).trim());
+    }
     const qs = query.toString();
     return apiRequest(`/reviews${qs ? `?${qs}` : ''}`);
   },
