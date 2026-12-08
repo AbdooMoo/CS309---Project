@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useCart, normalizeCartCode } from '../../context/CartContext';
 import { authApi, coursesApi, sessionsApi, attendanceApi, reviewsApi, usersApi } from '../../services/api';
 import SignOutConfirmModal from '../../components/SignOutConfirmModal';
 import Pagination, { usePagination } from '../../components/Pagination';
@@ -178,7 +179,9 @@ function requestBrowserLocationAccess() {
 
 export default function Profile({ onNavigateHome, onLogout }) {
   const { user, logout, updateUser } = useAuth();
+  const { cartCodes, cartCount, isInCart, toggleCartCourse, clearCart, cartBusyCode } = useCart();
   const [searchParams, setSearchParams] = useSearchParams();
+  const favSavingRef = useRef(false);
   const [activeView, setActiveView] = useState('dashboard');
   const [photoPreview, setPhotoPreview] = useState(user?.profilePicture || null);
   const [catalogCourses, setCatalogCourses] = useState([]);
@@ -276,14 +279,17 @@ export default function Profile({ onNavigateHome, onLogout }) {
         const prevDates = user?.enrollmentDates || {};
         const nextFavs = Array.isArray(freshUser.favoriteCourses) ? freshUser.favoriteCourses : [];
         const prevFavs = Array.isArray(user?.favoriteCourses) ? user.favoriteCourses : [];
-        setFavoriteCourses((prev) =>
-          JSON.stringify(prev) === JSON.stringify(nextFavs) ? prev : nextFavs
-        );
+        if (!favSavingRef.current) {
+          setFavoriteCourses((prev) =>
+            JSON.stringify(prev) === JSON.stringify(nextFavs) ? prev : nextFavs
+          );
+        }
         if (
-          freshUser._id !== user?._id ||
-          JSON.stringify(nextCodes) !== JSON.stringify(prevCodes) ||
-          JSON.stringify(nextDates) !== JSON.stringify(prevDates) ||
-          JSON.stringify(nextFavs) !== JSON.stringify(prevFavs)
+          !favSavingRef.current &&
+          (freshUser._id !== user?._id ||
+            JSON.stringify(nextCodes) !== JSON.stringify(prevCodes) ||
+            JSON.stringify(nextDates) !== JSON.stringify(prevDates) ||
+            JSON.stringify(nextFavs) !== JSON.stringify(prevFavs))
         ) {
           updateUser(freshUser);
         }
@@ -616,8 +622,10 @@ export default function Profile({ onNavigateHome, onLogout }) {
   };
 
   const saveFavoriteCourses = async (nextList) => {
+    const previousList = favoriteCourses;
     setFavoriteCourses(nextList);
     if (!user?._id && !user?.email) return;
+    favSavingRef.current = true;
     try {
       const updated = await usersApi.update(user._id || 'pending', {
         favoriteCourses: nextList,
@@ -627,8 +635,11 @@ export default function Profile({ onNavigateHome, onLogout }) {
       if (updated) {
         updateUser(updated);
       }
-    } catch {
-      return;
+    } catch (error) {
+      setFavoriteCourses(previousList);
+      setEnrollFeedback(error?.message || 'Failed to update favorite courses in database.');
+    } finally {
+      favSavingRef.current = false;
     }
   };
 
@@ -1224,6 +1235,55 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 </div>
               </div>
 
+              <div className="sd-cart-bar">
+                <div className="sd-cart-info">
+                  <strong>Report Cart ({cartCount})</strong>
+                  {cartCount > 0 ? (
+                    <div className="sd-fav-pills">
+                      {cartCodes.map((code) => (
+                        <span key={code} className="sd-fav-pill">
+                          <span>{code}</span>
+                          <button
+                            type="button"
+                            className="sd-fav-pill-remove"
+                            disabled={cartBusyCode === code}
+                            onClick={() => toggleCartCourse(code)}
+                            aria-label={`Remove ${code} from report cart`}
+                          >
+                            &times;
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span>Add courses to your report cart (synced with database)</span>
+                  )}
+                </div>
+                <div className="sd-fav-actions">
+                  <Link
+                    to="/reports-builder"
+                    className={`sd-checkin-btn${cartCount === 0 ? ' is-disabled' : ''}`}
+                    style={{ textDecoration: 'none' }}
+                    aria-disabled={cartCount === 0}
+                    onClick={(event) => {
+                      if (cartCount === 0) event.preventDefault();
+                    }}
+                  >
+                    Open Report Builder ({cartCount})
+                  </Link>
+                  {cartCount > 0 && (
+                    <button
+                      type="button"
+                      className="sd-course-drop-btn"
+                      disabled={cartBusyCode === 'ALL'}
+                      onClick={clearCart}
+                    >
+                      Clear Cart
+                    </button>
+                  )}
+                </div>
+              </div>
+
               {coursesList.length === 0 ? (
                 <div className="sd-dash-block sd-empty-enroll-card">
                   <p className="sd-empty-enroll-title">No Registered Courses Yet</p>
@@ -1295,6 +1355,14 @@ export default function Profile({ onNavigateHome, onLogout }) {
                         </button>
                         <button
                           type="button"
+                          className={`sd-cart-toggle-btn${isInCart(course.code) ? ' in-cart' : ''}`}
+                          disabled={cartBusyCode === normalizeCartCode(course.code)}
+                          onClick={() => toggleCartCourse(course)}
+                        >
+                          {isInCart(course.code) ? '\u2713 In Cart' : '+ Add to Cart'}
+                        </button>
+                        <button
+                          type="button"
                           className="sd-course-drop-btn"
                           disabled={isBusy}
                           onClick={() => handleToggleCourseEnrollment(course.code, true)}
@@ -1338,7 +1406,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                               {[course.section, course.schedule, course.hall].filter(Boolean).join(' · ')}
                             </p>
                           )}
-                          <div className="sd-catalog-actions">
+                          <div className="sd-catalog-actions" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                             <button
                               type="button"
                               className={isEnrolled ? 'sd-course-drop-btn' : 'sd-enroll-btn'}
@@ -1350,6 +1418,14 @@ export default function Profile({ onNavigateHome, onLogout }) {
                                 : isEnrolled
                                   ? 'Drop Course'
                                   : '+ Enroll Course'}
+                            </button>
+                            <button
+                              type="button"
+                              className={`sd-cart-toggle-btn${isInCart(course.code) ? ' in-cart' : ''}`}
+                              disabled={cartBusyCode === normalizeCartCode(course.code)}
+                              onClick={() => toggleCartCourse(course)}
+                            >
+                              {isInCart(course.code) ? '\u2713 In Cart' : '+ Add to Cart'}
                             </button>
                           </div>
                         </article>

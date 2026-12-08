@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   Search,
@@ -9,8 +9,11 @@ import {
   Edit3,
   Trash2,
   CalendarClock,
+  ShoppingCart,
+  Check,
 } from 'lucide-react';
 import { coursesApi } from '../../../services/api';
+import { useCart, normalizeCartCode } from '../../../context/CartContext';
 import ConfirmationModal from './ConfirmationModal';
 import Pagination, { usePagination } from '../../../components/Pagination';
 import { formatDate, matchesSearch, normalizeText } from '../utils/adminHelpers';
@@ -31,6 +34,7 @@ export default function CourseManagement({
   loading,
   onNotify,
 }) {
+  const { cartCount, isInCart, toggleCartCourse, refreshCart, cartBusyCode } = useCart();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -174,6 +178,7 @@ export default function CourseManagement({
       if (selectedCourse && selectedCourse._id === pendingDelete.id) {
         setSelectedCourse(null);
       }
+      await refreshCart();
       onNotify('success', `Deleted course ${pendingDelete.label}.`);
       setPendingDelete(null);
     } catch (error) {
@@ -195,14 +200,24 @@ export default function CourseManagement({
               <h2 className="admin-card-title">System Management &bull; Courses</h2>
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={handleOpenCreate}
-          >
-            <Plus size={15} aria-hidden="true" />
-            <span>Add Course</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <Link
+              to="/reports-builder"
+              className="btn btn-secondary btn-sm"
+              style={{ textDecoration: 'none' }}
+            >
+              <ShoppingCart size={15} aria-hidden="true" />
+              <span>Report Cart ({cartCount})</span>
+            </Link>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleOpenCreate}
+            >
+              <Plus size={15} aria-hidden="true" />
+              <span>Add Course</span>
+            </button>
+          </div>
         </div>
 
         <div className="admin-controls-bar">
@@ -438,6 +453,32 @@ export default function CourseManagement({
                       <div className="admin-row-actions">
                         <button
                           type="button"
+                          className={`btn ${isInCart(c.code) ? 'btn-primary' : 'btn-secondary'} btn-sm admin-action-btn`}
+                          disabled={cartBusyCode === normalizeCartCode(c.code)}
+                          onClick={async () => {
+                            const added = await toggleCartCourse(c);
+                            onNotify(
+                              'success',
+                              added
+                                ? `Added ${c.code} to report cart.`
+                                : `Removed ${c.code} from report cart.`
+                            );
+                          }}
+                          aria-label={
+                            isInCart(c.code)
+                              ? `Remove ${c.code} from report cart`
+                              : `Add ${c.code} to report cart`
+                          }
+                        >
+                          {isInCart(c.code) ? (
+                            <Check size={14} aria-hidden="true" />
+                          ) : (
+                            <ShoppingCart size={14} aria-hidden="true" />
+                          )}
+                          <span>{isInCart(c.code) ? 'In Cart' : 'Cart'}</span>
+                        </button>
+                        <button
+                          type="button"
                           className="btn btn-secondary btn-sm admin-action-btn"
                           onClick={() => setSelectedCourse(c)}
                           aria-label={`View details for ${c.code}`}
@@ -583,6 +624,14 @@ export default function CourseManagement({
             </div>
 
             <footer className="admin-modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={cartBusyCode === normalizeCartCode(selectedCourse.code)}
+                onClick={() => toggleCartCourse(selectedCourse)}
+              >
+                {isInCart(selectedCourse.code) ? '✓ In Report Cart' : '+ Add to Report Cart'}
+              </button>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"

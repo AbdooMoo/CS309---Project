@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import Pagination, { usePagination } from '../../../components/Pagination';
+import { useCart, normalizeCartCode } from '../../../context/CartContext';
 
 export default function InstructorCourses({ courses, onAddCourse, onStartSession, onViewStudents }) {
+  const { cartCount, isInCart, toggleCartCourse, cartBusyCode } = useCart();
   const [query, setQuery] = useState('');
   const filteredCourses = courses.filter((course) => (
     `${course.code} ${course.name}`.toLowerCase().includes(query.toLowerCase())
@@ -26,6 +29,13 @@ export default function InstructorCourses({ courses, onAddCourse, onStartSession
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
+          <Link
+            className="button button-secondary"
+            to="/reports-builder"
+            style={{ textDecoration: 'none' }}
+          >
+            Report Cart ({cartCount})
+          </Link>
           <button className="button button-secondary" type="button" onClick={onAddCourse}>
             Add course
           </button>
@@ -46,6 +56,14 @@ export default function InstructorCourses({ courses, onAddCourse, onStartSession
               <span>students</span>
             </div>
             <div className="row-actions">
+              <button
+                type="button"
+                className="text-button"
+                disabled={cartBusyCode === normalizeCartCode(course.code)}
+                onClick={() => toggleCartCourse(course)}
+              >
+                {isInCart(course.code) ? '✓ In Cart' : '+ Add to Cart'}
+              </button>
               <button type="button" className="text-button" onClick={() => onViewStudents(course.code)}>
                 Roster
               </button>

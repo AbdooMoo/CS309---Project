@@ -215,3 +215,45 @@ export const reviewsApi = {
       method: 'DELETE',
     }),
 };
+
+function buildCartQuery(params = {}) {
+  const qs = new URLSearchParams();
+  if (params.userId) qs.set('userId', params.userId);
+  if (params.email) qs.set('email', params.email);
+  if (params.clientId) qs.set('clientId', params.clientId);
+  if (params.ownerKey) qs.set('ownerKey', params.ownerKey);
+  const queryStr = qs.toString();
+  return queryStr ? `?${queryStr}` : '';
+}
+
+export const cartApi = {
+  get: (params = {}) => apiRequest(`/cart${buildCartQuery(params)}`),
+  toggle: (payload) =>
+    apiRequest('/cart/toggle', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  addItem: (payload) =>
+    apiRequest('/cart/items', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  removeItem: (courseCode, params = {}) =>
+    apiRequest(`/cart/items/${encodeURIComponent(courseCode)}${buildCartQuery(params)}`, {
+      method: 'DELETE',
+    }),
+  replace: (payload) =>
+    apiRequest('/cart', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  clear: (params = {}) =>
+    apiRequest(`/cart${buildCartQuery(params)}`, {
+      method: 'DELETE',
+    }),
+  merge: (payload) =>
+    apiRequest('/cart/merge', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};

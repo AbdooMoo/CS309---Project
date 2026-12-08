@@ -2149,6 +2149,7 @@
 
 .sd-course-actions-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
 }
 

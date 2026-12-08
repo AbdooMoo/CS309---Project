@@ -75,6 +75,10 @@ const userSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    reportCart: {
+      type: [String],
+      default: [],
+    },
     enrollmentDates: {
       type: Map,
       of: Date,

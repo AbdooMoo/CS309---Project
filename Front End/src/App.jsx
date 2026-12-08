@@ -7,6 +7,7 @@ import Profile from './pages/profile/Profile';
 import InstructorDashboard from './pages/dashboards/instructor/InstructorDashboard';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import { useAuth, getHomePathForRole } from './context/AuthContext';
+import { useCart, normalizeCartCode } from './context/CartContext';
 import { coursesApi, sessionsApi, attendanceApi, usersApi } from './services/api';
 import { ArrowLeft, ArrowRight, BookOpen, LogOut } from 'lucide-react';
 import SignOutConfirmModal from './components/SignOutConfirmModal';
@@ -45,15 +46,11 @@ const FALLBACK_REPORT_COURSES = [
 function DestinationPage({ onLogout }) {
   const location = useLocation();
   const { user } = useAuth();
+  const { cartCodes, isInCart, toggleCartCourse, clearCart, cartBusyCode } = useCart();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const destination = destinations[location.pathname];
   if (!destination) return <NotFoundPage onLogout={onLogout} />;
   const Icon = destination.icon;
-  const normalizeCode = (c) => String(c || '').replace(/\s+/g, '').toUpperCase();
-  const initialSelected = Array.isArray(location.state?.selectedCourses)
-    ? location.state.selectedCourses.map(normalizeCode)
-    : [];
-  const [selectedCodes, setSelectedCodes] = useState(initialSelected);
   const [allCourses, setAllCourses] = useState(FALLBACK_REPORT_COURSES);
 
   useEffect(() => {
@@ -71,17 +68,21 @@ function DestinationPage({ onLogout }) {
       if (Array.isArray(dbCourses) && dbCourses.length > 0) {
         setAllCourses(
           dbCourses.map((c) => {
-            const cSessions = sessionsArr.filter((s) => s.courseCode === c.code);
+            const normCode = normalizeCartCode(c.code);
+            const cSessions = sessionsArr.filter((s) => normalizeCartCode(s.courseCode) === normCode);
             const cRecords = recordsArr.filter(
-              (r) => r.courseCode === c.code && (r.status === 'Present' || r.status === 'Late')
+              (r) =>
+                normalizeCartCode(r.courseCode) === normCode &&
+                (r.status === 'Present' || r.status === 'Late')
             );
             const denom = cSessions.length * Math.max(1, studentCount);
             const pct = cSessions.length > 0 && studentCount > 0
               ? Math.min(100, Math.round((cRecords.length / denom) * 100))
               : 0;
             return {
-              code: normalizeCode(c.code),
+              code: normCode,
               name: c.name,
+              department: c.department || '',
               sessionsCount: cSessions.length,
               rate: `${pct}%`,
             };
@@ -91,14 +92,15 @@ function DestinationPage({ onLogout }) {
     });
   }, []);
 
-  const toggleReportCourse = (code) => {
-    const norm = normalizeCode(code);
-    setSelectedCodes((prev) =>
-      prev.includes(norm) ? prev.filter((item) => item !== norm) : [...prev, norm]
-    );
+  const toggleReportCourse = (course) => {
+    toggleCartCourse(course);
   };
 
-  const selectedRows = allCourses.filter((c) => selectedCodes.includes(normalizeCode(c.code)));
+  const selectedRows = allCourses.filter((c) => isInCart(c.code));
+  const extraCartRows = cartCodes
+    .filter((code) => !allCourses.some((c) => normalizeCartCode(c.code) === code))
+    .map((code) => ({ code, name: code, sessionsCount: 0, rate: '0%' }));
+  const combinedSelectedRows = [...selectedRows, ...extraCartRows];
 
   return (
     <main className="destination-page">
@@ -115,19 +117,21 @@ function DestinationPage({ onLogout }) {
         {location.pathname === '/reports-builder' && (
           <div className="report-cart-summary">
             <div className="destination-selection">
-              {selectedRows.length
-                ? `${selectedRows.length} course${selectedRows.length === 1 ? '' : 's'} in your report cart.`
-                : 'Select one or more courses below to include in the combined report.'}
+              {combinedSelectedRows.length
+                ? `${combinedSelectedRows.length} course${combinedSelectedRows.length === 1 ? '' : 's'} in your report cart (saved to database).`
+                : 'Select one or more courses below to save to your report cart.'}
             </div>
             <div className="report-cart-pills">
               {allCourses.map((c) => {
-                const active = selectedCodes.includes(c.code.toUpperCase());
+                const active = isInCart(c.code);
+                const isBusy = cartBusyCode === normalizeCartCode(c.code);
                 return (
                   <button
                     key={c.code}
                     type="button"
                     className={`report-pill-btn${active ? ' active' : ''}`}
-                    onClick={() => toggleReportCourse(c.code)}
+                    disabled={isBusy}
+                    onClick={() => toggleReportCourse(c)}
                   >
                     {active ? '✓ ' : '+ '}
                     {c.code} · {c.name}
@@ -135,7 +139,7 @@ function DestinationPage({ onLogout }) {
                 );
               })}
             </div>
-            {selectedRows.length > 0 && (
+            {combinedSelectedRows.length > 0 && (
               <div className="report-cart-table-wrap">
                 <table className="report-cart-table">
                   <thead>
@@ -147,7 +151,7 @@ function DestinationPage({ onLogout }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {selectedRows.map((c) => (
+                    {combinedSelectedRows.map((c) => (
                       <tr key={c.code}>
                         <td><strong>{c.code}</strong></td>
                         <td>{c.name}</td>
@@ -157,13 +161,23 @@ function DestinationPage({ onLogout }) {
                     ))}
                   </tbody>
                 </table>
-                <button
-                  type="button"
-                  className="report-print-btn"
-                  onClick={() => window.print()}
-                >
-                  Print / Save Combined Report
-                </button>
+                <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+                  <button
+                    type="button"
+                    className="report-print-btn"
+                    onClick={() => window.print()}
+                  >
+                    Print / Save Combined Report
+                  </button>
+                  <button
+                    type="button"
+                    className="report-pill-btn"
+                    disabled={cartBusyCode === 'ALL'}
+                    onClick={clearCart}
+                  >
+                    Clear Cart
+                  </button>
+                </div>
               </div>
             )}
           </div>
