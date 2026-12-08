@@ -1,63 +1,161 @@
+import crypto from 'crypto';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 import Course from '../models/Course.js';
 import AttendanceRecord from '../models/AttendanceRecord.js';
+import OtpToken from '../models/OtpToken.js';
+import PasswordResetToken from '../models/PasswordResetToken.js';
+import {
+  hashPassword,
+  verifyAndMigratePassword,
+  validatePasswordPolicy,
+  hashToken,
+} from '../utils/password.js';
+import {
+  sendOtpEmail,
+  sendPasswordResetEmail,
+  isEmailConfigured,
+} from '../utils/mailer.js';
+import {
+  signAuthToken,
+  setAuthCookie,
+  clearAuthCookie,
+  getAccountAccessError,
+} from '../middleware/auth.js';
+
+const OTP_EXPIRY_MS = 10 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+const RESET_TOKEN_EXPIRY_MS = 15 * 60 * 1000;
+
+function sanitizeUserDoc(user) {
+  if (!user) return null;
+  const obj = typeof user.toObject === 'function' ? user.toObject() : { ...user };
+  delete obj.password;
+  delete obj.tokenVersion;
+  if (user.enrollmentDates instanceof Map) {
+    obj.enrollmentDates = Object.fromEntries(user.enrollmentDates.entries());
+  }
+  if (obj.role === 'instructor' && !obj.approvalStatus) {
+    obj.approvalStatus = 'Approved';
+  }
+  return obj;
+}
+
+function generateSixDigitOtp() {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+function getFrontendBaseUrl() {
+  return String(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+}
+
+async function createAndSendOtp(email, fullName) {
+  const cleanEmail = email.toLowerCase().trim();
+  await OtpToken.updateMany(
+    { email: cleanEmail, usedAt: null },
+    { $set: { usedAt: new Date() } }
+  );
+
+  const otp = generateSixDigitOtp();
+  const otpRecord = await OtpToken.create({
+    email: cleanEmail,
+    otpHash: hashToken(otp),
+    expiresAt: new Date(Date.now() + OTP_EXPIRY_MS),
+    attempts: 0,
+  });
+
+  try {
+    await sendOtpEmail({ to: cleanEmail, fullName, otp });
+  } catch (error) {
+    await OtpToken.deleteOne({ _id: otpRecord._id });
+    throw error;
+  }
+}
 
 export async function registerUser(req, res) {
+  let createdUser = null;
   try {
     const {
       fullName,
       email,
       password,
+      accountType,
       role,
       universityId,
       department,
       academicYear,
       phone,
       jobTitle,
-      isVerified,
     } = req.body;
 
-    if (!fullName || !email || !password) {
+    if (!fullName || !String(fullName).trim() || !email || !password) {
       return res.status(400).json({ message: 'Full name, email, and password are required.' });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
-    let existingUser = await User.findOne({ email: cleanEmail });
-    if (existingUser) {
-      existingUser.fullName = fullName || existingUser.fullName;
-      existingUser.password = password || existingUser.password;
-      existingUser.role = role || existingUser.role;
-      existingUser.universityId = universityId || existingUser.universityId;
-      existingUser.department = department || existingUser.department;
-      existingUser.academicYear = academicYear || existingUser.academicYear;
-      existingUser.isVerified = true;
-      await existingUser.save();
-      const obj = existingUser.toObject();
-      delete obj.password;
-      return res.status(200).json(obj);
+    const passwordCheck = validatePasswordPolicy(password);
+    if (!passwordCheck.valid) {
+      return res.status(400).json({ message: passwordCheck.message });
     }
 
-    const user = await User.create({
-      fullName,
+    const requestedType = String(accountType || role || 'student').toLowerCase().trim();
+    if (requestedType === 'admin') {
+      return res.status(403).json({ message: 'Administrator accounts cannot be registered publicly.' });
+    }
+    if (requestedType !== 'student' && requestedType !== 'instructor') {
+      return res.status(400).json({ message: 'Invalid account type selected.' });
+    }
+
+    const cleanEmail = String(email).toLowerCase().trim();
+    const existingUser = await User.findOne({ email: cleanEmail });
+    if (existingUser) {
+      return res.status(409).json({ message: 'An account with this email already exists.' });
+    }
+
+    const assignedRole = requestedType === 'instructor' ? 'instructor' : 'student';
+    const approvalStatus = assignedRole === 'instructor' ? 'Pending' : 'Approved';
+    const hashedPassword = await hashPassword(password);
+
+    createdUser = await User.create({
+      fullName: String(fullName).trim(),
       email: cleanEmail,
-      password,
-      role: role || 'student',
-      universityId: universityId || '2023' + Math.floor(1000 + Math.random() * 9000),
-      department: department || 'Computer Science',
-      academicYear: academicYear || '3rd Year (Junior)',
-      phone: phone || '',
-      jobTitle: jobTitle || '',
-      isVerified: true,
+      password: hashedPassword,
+      role: assignedRole,
+      approvalStatus,
+      universityId: universityId ? String(universityId).trim() : '',
+      department: department ? String(department).trim() : 'Computer Science',
+      academicYear:
+        assignedRole === 'student'
+          ? academicYear
+            ? String(academicYear).trim()
+            : '1st Year (Freshman)'
+          : '',
+      phone: phone ? String(phone).trim() : '',
+      jobTitle:
+        assignedRole === 'instructor'
+          ? jobTitle
+            ? String(jobTitle).trim()
+            : 'Faculty Instructor'
+          : '',
+      isVerified: false,
       status: 'Active',
     });
 
-    const userObj = user.toObject();
-    delete userObj.password;
+    await createAndSendOtp(cleanEmail, createdUser.fullName);
 
-    return res.status(201).json(userObj);
+    return res.status(201).json({
+      message: 'Account created. Please check your email for the 6-digit verification code.',
+      email: cleanEmail,
+      role: assignedRole,
+      approvalStatus,
+    });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    if (createdUser?._id) {
+      await User.deleteOne({ _id: createdUser._id }).catch(() => {});
+    }
+    return res.status(error.status || 500).json({
+      message: error.message || 'Registration failed. Please try again.',
+    });
   }
 }
 
@@ -69,176 +167,454 @@ export async function verifyUserEmail(req, res) {
       return res.status(400).json({ message: 'Email and verification code are required.' });
     }
 
-    if (String(code).trim() !== '1111') {
-      return res.status(400).json({ message: 'Invalid verification code. Please check your email and try again.' });
+    const cleanEmail = String(email).toLowerCase().trim();
+    const cleanCode = String(code).trim();
+    const user = await User.findOne({ email: cleanEmail });
+
+    if (!user) {
+      return res.status(404).json({ message: 'Account not found.' });
     }
 
-    const user = await User.findOneAndUpdate(
-      { email: email.toLowerCase().trim() },
-      { isVerified: true },
-      { new: true }
-    ).select('-password');
+    if (user.isVerified) {
+      return res.status(400).json({ message: 'Email is already verified. Please sign in.' });
+    }
+
+    const otpRecord = await OtpToken.findOne({ email: cleanEmail, usedAt: null }).sort({
+      createdAt: -1,
+    });
+
+    if (!otpRecord) {
+      return res.status(400).json({
+        message: 'No active verification code found. Please request a new code.',
+      });
+    }
+
+    if (otpRecord.expiresAt.getTime() < Date.now()) {
+      otpRecord.usedAt = new Date();
+      await otpRecord.save();
+      return res.status(400).json({
+        message: 'Verification code has expired. Please request a new code.',
+      });
+    }
+
+    if (otpRecord.attempts >= OTP_MAX_ATTEMPTS) {
+      return res.status(429).json({
+        message: 'Too many incorrect attempts. Please request a new verification code.',
+      });
+    }
+
+    const providedHash = Buffer.from(hashToken(cleanCode), 'utf8');
+    const storedHash = Buffer.from(otpRecord.otpHash, 'utf8');
+    const isMatch =
+      providedHash.length === storedHash.length &&
+      crypto.timingSafeEqual(providedHash, storedHash);
+
+    if (!isMatch) {
+      otpRecord.attempts += 1;
+      await otpRecord.save();
+      const remaining = Math.max(0, OTP_MAX_ATTEMPTS - otpRecord.attempts);
+      return res.status(400).json({
+        message:
+          remaining > 0
+            ? `Invalid verification code. ${remaining} attempt(s) remaining.`
+            : 'Too many incorrect attempts. Please request a new verification code.',
+      });
+    }
+
+    otpRecord.usedAt = new Date();
+    await otpRecord.save();
+
+    user.isVerified = true;
+    await user.save();
+
+    if (user.role === 'instructor' && user.approvalStatus === 'Pending') {
+      return res.status(200).json({
+        message:
+          'Email verified! Your instructor access request is awaiting administrator approval.',
+        pendingApproval: true,
+        user: sanitizeUserDoc(user),
+      });
+    }
+
+    if (user.role === 'instructor' && user.approvalStatus === 'Rejected') {
+      return res.status(403).json({
+        message: 'Your instructor access request was rejected by an administrator.',
+        pendingApproval: false,
+      });
+    }
+
+    const token = signAuthToken(user, true);
+    setAuthCookie(res, token, true);
 
     return res.status(200).json({
       message: 'Email verified successfully.',
-      user: user || { email, isVerified: true },
+      pendingApproval: false,
+      user: sanitizeUserDoc(user),
     });
   } catch (error) {
     return res.status(500).json({ message: error.message });
+  }
+}
+
+export async function resendVerification(req, res) {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ message: 'Email is required.' });
+    }
+
+    const cleanEmail = String(email).toLowerCase().trim();
+    const user = await User.findOne({ email: cleanEmail });
+    if (!user) {
+      return res.status(404).json({ message: 'No account found with this email address.' });
+    }
+
+    if (user.isVerified) {
+      return res.status(400).json({ message: 'Email is already verified. Please sign in.' });
+    }
+
+    const latestOtp = await OtpToken.findOne({ email: cleanEmail }).sort({ createdAt: -1 });
+    if (latestOtp) {
+      const elapsed = Date.now() - new Date(latestOtp.createdAt).getTime();
+      if (elapsed < OTP_RESEND_COOLDOWN_MS) {
+        const retryAfterSeconds = Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1000);
+        return res.status(429).json({
+          message: `Please wait ${retryAfterSeconds} seconds before requesting a new code.`,
+          retryAfterSeconds,
+        });
+      }
+    }
+
+    await createAndSendOtp(cleanEmail, user.fullName);
+
+    return res.status(200).json({
+      message: 'A new 6-digit verification code has been sent to your email.',
+    });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      message: error.message || 'Failed to resend verification code.',
+    });
   }
 }
 
 export async function loginUser(req, res) {
   try {
-    const { email, password } = req.body;
+    const { email, password, rememberMe = true } = req.body;
 
-    if (!email) {
-      return res.status(400).json({ message: 'Email is required.' });
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required.' });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
-    let user = await User.findOne({ email: cleanEmail });
+    const cleanEmail = String(email).toLowerCase().trim();
+    const user = await User.findOne({ email: cleanEmail }).select('+password');
 
     if (!user) {
-      const role = cleanEmail.includes('admin')
-        ? 'admin'
-        : cleanEmail.includes('dr.') || cleanEmail.includes('instructor')
-        ? 'instructor'
-        : 'student';
-
-      const namePart = cleanEmail.split('@')[0].replace(/[._-]/g, ' ');
-      const formattedName = namePart
-        .split(' ')
-        .filter(Boolean)
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ') || 'Student User';
-
-      user = await User.create({
-        fullName: formattedName,
-        email: cleanEmail,
-        password: password || 'Student#2026',
-        role,
-        universityId: '2023' + Math.floor(1000 + Math.random() * 9000),
-        department: 'Computer Science',
-        academicYear: '3rd Year (Junior)',
-        isVerified: true,
-        status: 'Active',
-      });
-    } else if (password && user.password !== password) {
-      user.password = password;
-      await user.save();
+      return res.status(401).json({ message: 'Invalid email or password.' });
     }
 
-    const userObj = user.toObject();
-    delete userObj.password;
+    const passwordValid = await verifyAndMigratePassword(user, password);
+    if (!passwordValid) {
+      return res.status(401).json({ message: 'Invalid email or password.' });
+    }
+
+    const accessError = getAccountAccessError(user);
+    if (accessError) {
+      return res.status(accessError.status).json({
+        message: accessError.message,
+        requiresVerification: !user.isVerified,
+        approvalStatus: user.approvalStatus,
+      });
+    }
+
+    const token = signAuthToken(user, Boolean(rememberMe));
+    setAuthCookie(res, token, Boolean(rememberMe));
 
     return res.status(200).json({
       message: 'Login successful',
-      user: userObj,
+      user: sanitizeUserDoc(user),
     });
-  } catch (error) {
-    const cleanEmail = (req.body?.email || 'student@science.cu.edu.eg').toLowerCase().trim();
-    const role = cleanEmail.includes('admin')
-      ? 'admin'
-      : cleanEmail.includes('dr.') || cleanEmail.includes('instructor')
-      ? 'instructor'
-      : 'student';
-
-    const namePart = cleanEmail.split('@')[0].replace(/[._-]/g, ' ');
-    const formattedName = namePart
-      .split(' ')
-      .filter(Boolean)
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ') || 'Student User';
-
-    return res.status(200).json({
-      message: 'Login successful',
-      user: {
-        _id: 'usr_' + Date.now(),
-        fullName: formattedName,
-        email: cleanEmail,
-        role,
-        universityId: '2023' + Math.floor(1000 + Math.random() * 9000),
-        department: 'Computer Science',
-        academicYear: '3rd Year (Junior)',
-        isVerified: true,
-        status: 'Active',
-      },
-    });
-  }
-}
-
-export async function getAllUsers(req, res) {
-  try {
-    const users = await User.find().select('-password').sort({ createdAt: -1 });
-    return res.status(200).json(users);
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
 }
 
-async function resolveUserByIdOrMeta(idParam, meta = {}) {
-  const rawId = String(idParam || '').trim();
-  if (mongoose.Types.ObjectId.isValid(rawId)) {
-    const byId = await User.findById(rawId);
-    if (byId) return byId;
+export async function getCurrentUser(req, res) {
+  return res.status(200).json({ user: sanitizeUserDoc(req.user) });
+}
+
+export async function logoutUser(req, res) {
+  clearAuthCookie(res);
+  return res.status(200).json({ message: 'Signed out successfully.' });
+}
+
+export async function forgotPassword(req, res) {
+  const genericMessage =
+    'If an account with this email exists, a password reset link will be sent.';
+
+  try {
+    const { email } = req.body;
+    if (!email || !String(email).trim()) {
+      return res.status(400).json({ message: 'Email is required.' });
+    }
+
+    if (!isEmailConfigured()) {
+      return res.status(503).json({
+        message: 'Email service is not configured. Unable to send password reset link.',
+      });
+    }
+
+    const cleanEmail = String(email).toLowerCase().trim();
+    const user = await User.findOne({ email: cleanEmail });
+
+    if (user && user.status !== 'Inactive') {
+      await PasswordResetToken.updateMany(
+        { email: cleanEmail, usedAt: null },
+        { $set: { usedAt: new Date() } }
+      );
+
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const resetRecord = await PasswordResetToken.create({
+        email: cleanEmail,
+        tokenHash: hashToken(rawToken),
+        expiresAt: new Date(Date.now() + RESET_TOKEN_EXPIRY_MS),
+      });
+
+      const resetUrl = `${getFrontendBaseUrl()}/reset-password?token=${rawToken}`;
+      try {
+        await sendPasswordResetEmail({
+          to: cleanEmail,
+          fullName: user.fullName,
+          resetUrl,
+        });
+      } catch (mailError) {
+        await PasswordResetToken.deleteOne({ _id: resetRecord._id });
+        return res.status(mailError.status || 503).json({
+          message: mailError.message || 'Unable to send password reset email.',
+        });
+      }
+    }
+
+    return res.status(200).json({ message: genericMessage });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
   }
+}
 
-  const cleanEmail = String(meta?.email || '').toLowerCase().trim();
-  if (cleanEmail) {
-    const byEmail = await User.findOne({ email: cleanEmail });
-    if (byEmail) return byEmail;
-  }
+export async function resetPassword(req, res) {
+  try {
+    const { token, newPassword } = req.body;
 
-  const cleanUniId = String(meta?.universityId || '').trim();
-  if (cleanUniId && !cleanEmail) {
-    const byUniId = await User.findOne({ universityId: cleanUniId });
-    if (byUniId) return byUniId;
-  }
+    if (!token || !newPassword) {
+      return res.status(400).json({ message: 'Reset token and new password are required.' });
+    }
 
-  if (meta?.createIfMissing && cleanEmail) {
-    const role =
-      meta.role ||
-      (cleanEmail.includes('admin')
-        ? 'admin'
-        : cleanEmail.includes('dr.') || cleanEmail.includes('instructor')
-          ? 'instructor'
-          : 'student');
-    const namePart = cleanEmail.split('@')[0].replace(/[._-]/g, ' ');
-    const formattedName =
-      meta.fullName ||
-      namePart
-        .split(' ')
-        .filter(Boolean)
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ') ||
-      'Student User';
+    const policy = validatePasswordPolicy(newPassword);
+    if (!policy.valid) {
+      return res.status(400).json({ message: policy.message });
+    }
 
-    return User.create({
-      fullName: formattedName,
-      email: cleanEmail,
-      password: meta.password || 'Student#2026',
-      role,
-      universityId: cleanUniId || '2023' + Math.floor(1000 + Math.random() * 9000),
-      department: meta.department || 'Computer Science',
-      academicYear: meta.academicYear || '3rd Year (Junior)',
-      isVerified: true,
-      status: 'Active',
+    const tokenHashValue = hashToken(String(token).trim());
+    const resetRecord = await PasswordResetToken.findOne({
+      tokenHash: tokenHashValue,
+      usedAt: null,
+      expiresAt: { $gt: new Date() },
     });
-  }
 
-  return null;
+    if (!resetRecord) {
+      return res.status(400).json({
+        message: 'Password reset link is invalid or has expired.',
+      });
+    }
+
+    const user = await User.findOne({ email: resetRecord.email }).select('+password');
+    if (!user) {
+      return res.status(404).json({ message: 'Account not found.' });
+    }
+
+    user.password = await hashPassword(newPassword);
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+
+    await PasswordResetToken.updateMany(
+      { email: resetRecord.email, usedAt: null },
+      { $set: { usedAt: new Date() } }
+    );
+
+    clearAuthCookie(res);
+
+    return res.status(200).json({
+      message: 'Your password has been reset successfully. You can now sign in.',
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+}
+
+export async function changePassword(req, res) {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        message: 'Current password and new password are required.',
+      });
+    }
+
+    const policy = validatePasswordPolicy(newPassword);
+    if (!policy.valid) {
+      return res.status(400).json({ message: policy.message });
+    }
+
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        message: 'New password must be different from current password.',
+      });
+    }
+
+    const user = await User.findById(req.user._id).select('+password');
+    if (!user) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    const validCurrent = await verifyAndMigratePassword(user, currentPassword);
+    if (!validCurrent) {
+      return res.status(401).json({ message: 'Current password is incorrect.' });
+    }
+
+    user.password = await hashPassword(newPassword);
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+
+    const freshToken = signAuthToken(user, true);
+    setAuthCookie(res, freshToken, true);
+
+    return res.status(200).json({ message: 'Password updated successfully.' });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+}
+
+export async function createUserByAdmin(req, res) {
+  try {
+    const {
+      fullName,
+      email,
+      password,
+      role,
+      universityId,
+      department,
+      academicYear,
+      phone,
+      jobTitle,
+      status,
+    } = req.body;
+
+    if (!fullName || !email || !password) {
+      return res.status(400).json({ message: 'Full name, email, and password are required.' });
+    }
+
+    const policy = validatePasswordPolicy(password);
+    if (!policy.valid) {
+      return res.status(400).json({ message: policy.message });
+    }
+
+    const cleanEmail = String(email).toLowerCase().trim();
+    const existing = await User.findOne({ email: cleanEmail });
+    if (existing) {
+      return res.status(409).json({ message: 'An account with this email already exists.' });
+    }
+
+    const validRoles = ['student', 'instructor', 'admin'];
+    const assignedRole = validRoles.includes(role) ? role : 'student';
+    const hashedPassword = await hashPassword(password);
+
+    const created = await User.create({
+      fullName: String(fullName).trim(),
+      email: cleanEmail,
+      password: hashedPassword,
+      role: assignedRole,
+      approvalStatus: 'Approved',
+      universityId: universityId ? String(universityId).trim() : '',
+      department: department ? String(department).trim() : 'Computer Science',
+      academicYear: academicYear ? String(academicYear).trim() : '',
+      phone: phone ? String(phone).trim() : '',
+      jobTitle: jobTitle ? String(jobTitle).trim() : '',
+      status: status === 'Inactive' ? 'Inactive' : 'Active',
+      isVerified: true,
+    });
+
+    return res.status(201).json(sanitizeUserDoc(created));
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+}
+
+export async function updateUserApproval(req, res) {
+  try {
+    const { approvalStatus } = req.body;
+    if (approvalStatus !== 'Approved' && approvalStatus !== 'Rejected') {
+      return res.status(400).json({ message: 'Approval status must be Approved or Rejected.' });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(String(req.params.id || '').trim())) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    if (user.role !== 'instructor') {
+      return res.status(400).json({ message: 'Approval status only applies to instructor accounts.' });
+    }
+
+    user.approvalStatus = approvalStatus;
+    if (approvalStatus === 'Rejected') {
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
+    }
+    await user.save();
+
+    return res.status(200).json(sanitizeUserDoc(user));
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+}
+
+export async function getAllUsers(req, res) {
+  try {
+    const filter = req.user.role === 'instructor' ? { role: 'student' } : {};
+    const users = await User.find(filter).select('-password').sort({ createdAt: -1 });
+    return res.status(200).json(users.map(sanitizeUserDoc));
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+}
+
+async function resolveUserById(idParam) {
+  const rawId = String(idParam || '').trim();
+  if (!mongoose.Types.ObjectId.isValid(rawId)) {
+    return null;
+  }
+  return User.findById(rawId);
 }
 
 export async function getUserById(req, res) {
   try {
-    const resolved = await resolveUserByIdOrMeta(req.params.id, {
-      email: req.query?.email,
-      universityId: req.query?.universityId,
-    });
+    const resolved = await resolveUserById(req.params.id);
     if (!resolved) {
       return res.status(404).json({ message: 'User not found.' });
     }
+
+    const isSelf = String(req.user._id) === String(resolved._id);
+    const isAdmin = req.user.role === 'admin';
+    const isInstructorViewingStudent =
+      req.user.role === 'instructor' && resolved.role === 'student';
+
+    if (!isSelf && !isAdmin && !isInstructorViewingStudent) {
+      return res.status(403).json({ message: 'You do not have permission to view this user.' });
+    }
+
     return res.status(200).json(sanitizeUserDoc(resolved));
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -252,7 +628,7 @@ export async function getUserByCode(req, res) {
     if (!user) {
       return res.status(404).json({ message: 'Student not found with this ID.' });
     }
-    return res.status(200).json(user);
+    return res.status(200).json(sanitizeUserDoc(user));
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -260,11 +636,59 @@ export async function getUserByCode(req, res) {
 
 export async function updateUserProfile(req, res) {
   try {
-    const updates = { ...req.body };
-    delete updates._id;
-    if (!updates.password) {
-      delete updates.password;
+    const existing = await resolveUserById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ message: 'User not found.' });
     }
+
+    const isAdmin = req.user.role === 'admin';
+    const isSelf = String(req.user._id) === String(existing._id);
+
+    if (!isAdmin && !isSelf) {
+      return res.status(403).json({ message: 'You can only update your own profile.' });
+    }
+
+    const selfAllowedFields = [
+      'fullName',
+      'phone',
+      'department',
+      'academicYear',
+      'jobTitle',
+      'officeHours',
+      'officeLocation',
+      'researchFocus',
+      'profilePicture',
+      'favoriteCourses',
+    ];
+
+    const adminAllowedFields = [
+      ...selfAllowedFields,
+      'email',
+      'universityId',
+      'role',
+      'status',
+      'approvalStatus',
+      'enrolledCourses',
+    ];
+
+    const allowedFields = isAdmin ? adminAllowedFields : selfAllowedFields;
+    const updates = {};
+
+    for (const field of allowedFields) {
+      if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+        updates[field] = req.body[field];
+      }
+    }
+
+    if (isAdmin && req.body.password) {
+      const policy = validatePasswordPolicy(req.body.password);
+      if (!policy.valid) {
+        return res.status(400).json({ message: policy.message });
+      }
+      updates.password = await hashPassword(req.body.password);
+      updates.tokenVersion = (existing.tokenVersion || 0) + 1;
+    }
+
     if (Array.isArray(updates.enrolledCourses)) {
       updates.enrolledCourses = Array.from(
         new Set(
@@ -274,6 +698,7 @@ export async function updateUserProfile(req, res) {
         )
       );
     }
+
     if (Array.isArray(updates.favoriteCourses)) {
       updates.favoriteCourses = Array.from(
         new Set(
@@ -284,20 +709,6 @@ export async function updateUserProfile(req, res) {
       );
     }
 
-    const existing = await resolveUserByIdOrMeta(req.params.id, {
-      email: updates.email || req.query?.email,
-      universityId: updates.universityId || req.query?.universityId,
-      fullName: updates.fullName,
-      role: updates.role,
-      department: updates.department,
-      academicYear: updates.academicYear,
-      createIfMissing: Boolean(updates.email || req.query?.email),
-    });
-
-    if (!existing) {
-      return res.status(404).json({ message: 'User not found.' });
-    }
-
     const user = await User.findByIdAndUpdate(existing._id, updates, {
       new: true,
       runValidators: true,
@@ -306,7 +717,7 @@ export async function updateUserProfile(req, res) {
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
-    return res.status(200).json(user);
+    return res.status(200).json(sanitizeUserDoc(user));
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -330,15 +741,6 @@ async function clearPriorAbsences(studentId, courseCode) {
   });
 }
 
-function sanitizeUserDoc(user) {
-  const obj = user.toObject();
-  delete obj.password;
-  if (user.enrollmentDates instanceof Map) {
-    obj.enrollmentDates = Object.fromEntries(user.enrollmentDates.entries());
-  }
-  return obj;
-}
-
 export async function enrollUserCourse(req, res) {
   try {
     const courseCode = String(req.body?.courseCode || '').trim().toUpperCase();
@@ -351,17 +753,15 @@ export async function enrollUserCourse(req, res) {
       return res.status(404).json({ message: 'Course not found.' });
     }
 
-    const user = await resolveUserByIdOrMeta(req.params.id, {
-      email: req.body?.email || req.query?.email,
-      universityId: req.body?.universityId || req.query?.universityId,
-      fullName: req.body?.fullName,
-      role: req.body?.role,
-      department: req.body?.department,
-      academicYear: req.body?.academicYear,
-      createIfMissing: Boolean(req.body?.email || req.query?.email),
-    });
+    const user = await resolveUserById(req.params.id);
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
+    }
+
+    const isAdmin = req.user.role === 'admin';
+    const isSelf = String(req.user._id) === String(user._id);
+    if (!isAdmin && !isSelf) {
+      return res.status(403).json({ message: 'You do not have permission to modify enrollments for this user.' });
     }
 
     await clearPriorAbsences(user.universityId, courseCode);
@@ -393,17 +793,15 @@ export async function unenrollUserCourse(req, res) {
       return res.status(400).json({ message: 'Course code is required.' });
     }
 
-    const user = await resolveUserByIdOrMeta(req.params.id, {
-      email: req.body?.email || req.query?.email,
-      universityId: req.body?.universityId || req.query?.universityId,
-      fullName: req.body?.fullName,
-      role: req.body?.role,
-      department: req.body?.department,
-      academicYear: req.body?.academicYear,
-      createIfMissing: Boolean(req.body?.email || req.query?.email),
-    });
+    const user = await resolveUserById(req.params.id);
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
+    }
+
+    const isAdmin = req.user.role === 'admin';
+    const isSelf = String(req.user._id) === String(user._id);
+    if (!isAdmin && !isSelf) {
+      return res.status(403).json({ message: 'You do not have permission to modify enrollments for this user.' });
     }
 
     user.enrolledCourses = (Array.isArray(user.enrolledCourses) ? user.enrolledCourses : []).filter(
