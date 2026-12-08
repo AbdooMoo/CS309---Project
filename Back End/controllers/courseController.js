@@ -1,8 +1,25 @@
 import Course from '../models/Course.js';
+import Cart from '../models/Cart.js';
+import User from '../models/User.js';
 
 export async function getCourses(req, res) {
   try {
-    const courses = await Course.find().sort({ createdAt: -1 });
+    const filter = {};
+    const rawSearch = String(req.query.search || '').trim();
+    if (rawSearch) {
+      const escaped = rawSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      filter.$or = [
+        { code: regex },
+        { name: regex },
+        { department: regex },
+        { instructorName: regex },
+        { instructorEmail: regex },
+        { schedule: regex },
+        { hall: regex },
+      ];
+    }
+    const courses = await Course.find(filter).sort({ createdAt: -1 });
     return res.status(200).json(courses);
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -84,6 +101,22 @@ export async function deleteCourse(req, res) {
     const course = await Course.findByIdAndDelete(req.params.id);
     if (!course) {
       return res.status(404).json({ message: 'Course not found.' });
+    }
+    const cleanCode = String(course.code || '').replace(/\s+/g, '').toUpperCase();
+    if (cleanCode) {
+      await Promise.all([
+        Cart.updateMany({}, { $pull: { items: { courseCode: cleanCode } } }),
+        User.updateMany(
+          {},
+          {
+            $pull: {
+              enrolledCourses: cleanCode,
+              favoriteCourses: cleanCode,
+              reportCart: cleanCode,
+            },
+          }
+        ),
+      ]);
     }
     return res.status(200).json({ message: 'Course deleted successfully.' });
   } catch (error) {

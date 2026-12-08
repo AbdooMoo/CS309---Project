@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import User from '../models/User.js';
 import Course from '../models/Course.js';
 import AttendanceRecord from '../models/AttendanceRecord.js';
+import Cart from '../models/Cart.js';
 import OtpToken from '../models/OtpToken.js';
 import PasswordResetToken from '../models/PasswordResetToken.js';
 import {
@@ -585,6 +586,21 @@ export async function updateUserApproval(req, res) {
 export async function getAllUsers(req, res) {
   try {
     const filter = req.user.role === 'instructor' ? { role: 'student' } : {};
+    if (req.query.role && req.user.role !== 'instructor') {
+      filter.role = String(req.query.role).trim().toLowerCase();
+    }
+    const rawSearch = String(req.query.search || '').trim();
+    if (rawSearch) {
+      const escaped = rawSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      filter.$or = [
+        { fullName: regex },
+        { email: regex },
+        { universityId: regex },
+        { department: regex },
+        { role: regex },
+      ];
+    }
     const users = await User.find(filter).select('-password').sort({ createdAt: -1 });
     return res.status(200).json(users.map(sanitizeUserDoc));
   } catch (error) {
@@ -717,6 +733,15 @@ export async function updateUserProfile(req, res) {
         )
       );
     }
+    if (Array.isArray(updates.reportCart)) {
+      updates.reportCart = Array.from(
+        new Set(
+          updates.reportCart
+            .map((code) => String(code || '').replace(/\s+/g, '').toUpperCase())
+            .filter(Boolean)
+        )
+      );
+    }
 
     const user = await User.findByIdAndUpdate(existing._id, updates, {
       new: true,
@@ -841,6 +866,7 @@ export async function deleteUser(req, res) {
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
+    await Cart.deleteMany({ ownerKey: `user:${user._id.toString()}` });
     return res.status(200).json({ message: 'User deleted successfully.' });
   } catch (error) {
     return res.status(500).json({ message: error.message });

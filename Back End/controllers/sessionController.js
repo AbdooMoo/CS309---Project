@@ -2,7 +2,24 @@ import Session from '../models/Session.js';
 
 export async function getSessions(req, res) {
   try {
-    const sessions = await Session.find().sort({ createdAt: -1 });
+    const filter = {};
+    const rawSearch = String(req.query.search || '').trim();
+    if (rawSearch) {
+      const escaped = rawSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      filter.$or = [
+        { courseCode: regex },
+        { courseName: regex },
+        { instructorName: regex },
+        { date: regex },
+        { qrToken: regex },
+        { status: regex },
+        { sessionType: regex },
+        { topic: regex },
+        { hall: regex },
+      ];
+    }
+    const sessions = await Session.find(filter).sort({ createdAt: -1 });
     return res.status(200).json(sessions);
   } catch (error) {
     return res.status(500).json({ message: error.message });

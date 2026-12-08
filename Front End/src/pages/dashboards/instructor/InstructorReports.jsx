@@ -1,38 +1,52 @@
 import React, { useState } from 'react';
 import { ATTENDANCE_WEEKLY_TRENDS, AT_RISK_STUDENTS } from './instructorData';
+import { useCart, normalizeCartCode } from '../../../context/CartContext';
 
-export default function InstructorReports({ courses }) {
-  const [selectedCourseIds, setSelectedCourseIds] = useState(['cs-309', 'cs-301']);
+export default function InstructorReports({ courses = [], students = [] }) {
+  const { cartCodes, isInCart, toggleCartCourse, replaceCart, clearCart, cartBusyCode } = useCart();
   const [reportFormat, setReportFormat] = useState('pdf');
   const [reportSemester, setReportSemester] = useState('Fall 2026 (Full Semester)');
   const [showReportPreview, setShowReportPreview] = useState(false);
 
-  const toggleCourseInCart = (courseId) => {
-    setSelectedCourseIds((prev) =>
-      prev.includes(courseId)
-        ? prev.filter((id) => id !== courseId)
-        : [...prev, courseId]
-    );
+  const toggleCourseInCart = (course) => {
+    toggleCartCourse(course);
   };
 
+  const allSelected = courses.length > 0 && courses.every((c) => isInCart(c.code));
+
   const handleSelectAll = () => {
-    if (selectedCourseIds.length === courses.length) {
-      setSelectedCourseIds([]);
+    if (allSelected) {
+      clearCart();
     } else {
-      setSelectedCourseIds(courses.map((c) => c.id));
+      replaceCart(courses);
     }
   };
 
   const handleGenerateReport = (e) => {
     e.preventDefault();
-    if (selectedCourseIds.length === 0) {
+    if (cartCodes.length === 0) {
       alert('Please select at least one course into your Report Cart.');
       return;
     }
     setShowReportPreview(true);
   };
 
-  const selectedCoursesList = courses.filter((c) => selectedCourseIds.includes(c.id));
+  const selectedCoursesList = courses.filter((c) => isInCart(c.code));
+  const atRiskRows =
+    students.length > 0
+      ? students
+          .filter((st) => Number(st.overallAttendance) < 75)
+          .map((st) => ({
+            id: st.id,
+            name: st.name,
+            academicId: st.academicId,
+            courseCode: Array.isArray(st.coursesEnrolled) ? st.coursesEnrolled[0] || 'N/A' : 'N/A',
+            attendanceRate: st.overallAttendance,
+            missedCount: st.absentSessions ?? 0,
+            status: 'Below 75% Limit',
+            advisorEmail: st.email || 'advisor@science.cu.edu.eg',
+          }))
+      : AT_RISK_STUDENTS;
 
   return (
     <div className="instructor-subview-container">
@@ -58,24 +72,26 @@ export default function InstructorReports({ courses }) {
           <button
             type="button"
             className="btn-select-all-toggle"
+            disabled={cartBusyCode === 'ALL' || courses.length === 0}
             onClick={handleSelectAll}
           >
-            {selectedCourseIds.length === courses.length ? 'Deselect All' : 'Select All Courses'}
+            {allSelected ? 'Deselect All' : 'Select All Courses'}
           </button>
         </div>
 
         <div className="cart-courses-checklist">
           {courses.map((course) => {
-            const isChecked = selectedCourseIds.includes(course.id);
+            const isChecked = isInCart(course.code);
             return (
               <label
-                key={course.id}
+                key={course.id || course.code}
                 className={`cart-course-card-option ${isChecked ? 'is-selected' : ''}`}
               >
                 <input
                   type="checkbox"
                   checked={isChecked}
-                  onChange={() => toggleCourseInCart(course.id)}
+                  disabled={cartBusyCode === normalizeCartCode(course.code)}
+                  onChange={() => toggleCourseInCart(course)}
                   className="cart-checkbox"
                 />
                 <div className="option-content">
@@ -134,7 +150,7 @@ export default function InstructorReports({ courses }) {
             className="btn-primary-wine btn-generate-cart"
             onClick={handleGenerateReport}
           >
-            <span>Compile &amp; Generate Report ({selectedCourseIds.length}) &rarr;</span>
+            <span>Compile &amp; Generate Report ({selectedCoursesList.length}) &rarr;</span>
           </button>
         </div>
       </div>
@@ -176,7 +192,7 @@ export default function InstructorReports({ courses }) {
             <span className="header-sublabel text-danger">MANDATORY COMPLIANCE</span>
             <h3 className="card-title-serif">Students At Risk of Exam Disqualification (&lt;75%)</h3>
           </div>
-          <span className="warning-count-chip">{AT_RISK_STUDENTS.length} Flagged</span>
+          <span className="warning-count-chip">{atRiskRows.length} Flagged</span>
         </div>
 
         <p className="section-hint-text">
@@ -197,7 +213,7 @@ export default function InstructorReports({ courses }) {
               </tr>
             </thead>
             <tbody>
-              {AT_RISK_STUDENTS.map((st) => (
+              {atRiskRows.map((st) => (
                 <tr key={st.id} className="row-highlight-critical">
                   <td className="font-semibold">{st.name}</td>
                   <td>

@@ -851,11 +851,26 @@
 .builder-header h3 { margin: 3px 0 0; color: #372f30; font-family: 'Playfair Display', Georgia, serif; font-size: 20px; font-weight: 600; }
 .builder-counter { padding: 5px 9px; color: var(--wine); background: #f6edef; border-radius: 30px; font-size: 9px; font-weight: 700; }
 
+.landing-page .builder-search-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .landing-page .builder-search {
   position: relative;
   display: flex;
   align-items: center;
-  margin-top: 12px;
+  flex: 1;
+}
+
+.landing-page .builder-search-submit {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 11px;
+  flex-shrink: 0;
 }
 
 .landing-page .builder-search-icon {

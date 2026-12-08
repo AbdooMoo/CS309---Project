@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   Search,
@@ -9,8 +9,11 @@ import {
   Edit3,
   Trash2,
   CalendarClock,
+  ShoppingCart,
+  Check,
 } from 'lucide-react';
 import { coursesApi } from '../../../services/api';
+import { useCart, normalizeCartCode } from '../../../context/CartContext';
 import ConfirmationModal from './ConfirmationModal';
 import Pagination, { usePagination } from '../../../components/Pagination';
 import { formatDate, matchesSearch, normalizeText } from '../utils/adminHelpers';
@@ -31,10 +34,13 @@ export default function CourseManagement({
   loading,
   onNotify,
 }) {
+  const { cartCount, isInCart, toggleCartCourse, refreshCart, cartBusyCode } = useCart();
   const location = useLocation();
   const navigate = useNavigate();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [searching, setSearching] = useState(false);
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -68,25 +74,35 @@ export default function CourseManagement({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [courses]);
 
+  const executeSearch = async (nextQuery) => {
+    const trimmed = String(nextQuery || '').trim();
+    setSearching(true);
+    try {
+      const data = await coursesApi.getAll({ search: trimmed });
+      setCourses(Array.isArray(data) ? data : []);
+      setAppliedSearch(trimmed);
+    } catch (error) {
+      if (onNotify) onNotify('error', error?.message || 'Failed to search courses.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
   const filteredCourses = useMemo(() => {
     return courses.filter((c) => {
-      const deptMatch =
+      return (
         departmentFilter === 'all' ||
-        normalizeText(c.department) === normalizeText(departmentFilter);
-      if (!deptMatch) return false;
-      return matchesSearch(
-        [c.code, c.name, c.department, c.instructorName, c.instructorEmail],
-        searchQuery
+        normalizeText(c.department) === normalizeText(departmentFilter)
       );
     });
-  }, [courses, departmentFilter, searchQuery]);
+  }, [courses, departmentFilter]);
 
   const {
     currentPage,
     setCurrentPage,
     paginatedItems: paginatedCourses,
     totalItems: totalCoursesCount,
-  } = usePagination(filteredCourses, 10, [departmentFilter, searchQuery]);
+  } = usePagination(filteredCourses, 10, [departmentFilter, appliedSearch]);
 
   const courseSessions = useMemo(() => {
     if (!selectedCourse) return [];
@@ -174,6 +190,7 @@ export default function CourseManagement({
       if (selectedCourse && selectedCourse._id === pendingDelete.id) {
         setSelectedCourse(null);
       }
+      await refreshCart();
       onNotify('success', `Deleted course ${pendingDelete.label}.`);
       setPendingDelete(null);
     } catch (error) {
@@ -195,38 +212,66 @@ export default function CourseManagement({
               <h2 className="admin-card-title">System Management &bull; Courses</h2>
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={handleOpenCreate}
-          >
-            <Plus size={15} aria-hidden="true" />
-            <span>Add Course</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <Link
+              to="/reports-builder"
+              className="btn btn-secondary btn-sm"
+              style={{ textDecoration: 'none' }}
+            >
+              <ShoppingCart size={15} aria-hidden="true" />
+              <span>Report Cart ({cartCount})</span>
+            </Link>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleOpenCreate}
+            >
+              <Plus size={15} aria-hidden="true" />
+              <span>Add Course</span>
+            </button>
+          </div>
         </div>
 
         <div className="admin-controls-bar">
-          <div className="admin-search-box">
-            <Search size={16} className="admin-search-icon" aria-hidden="true" />
-            <input
-              type="search"
-              className="admin-search-input"
-              placeholder="Search code, course name, department, or instructor..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search courses"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="admin-search-clear"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
+          <form
+            className="admin-search-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              executeSearch(searchQuery);
+            }}
+          >
+            <div className="admin-search-box">
+              <Search size={16} className="admin-search-icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="admin-search-input"
+                placeholder="Search code, course name, department, or instructor..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search courses"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="admin-search-clear"
+                  onClick={() => {
+                    setSearchQuery('');
+                    if (appliedSearch) executeSearch('');
+                  }}
+                  aria-label="Clear search"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm admin-search-submit"
+              disabled={searching}
+            >
+              {searching ? 'Searching...' : 'Search'}
+            </button>
+          </form>
 
           <div className="admin-filters-group">
             <select
@@ -243,13 +288,14 @@ export default function CourseManagement({
               ))}
             </select>
 
-            {(searchQuery || departmentFilter !== 'all') && (
+            {(appliedSearch || departmentFilter !== 'all') && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
                   setSearchQuery('');
                   setDepartmentFilter('all');
+                  if (appliedSearch) executeSearch('');
                 }}
               >
                 Clear Filters
@@ -371,17 +417,18 @@ export default function CourseManagement({
           <div className="admin-empty-box">
             <BookOpen size={24} aria-hidden="true" />
             <p>
-              {searchQuery || departmentFilter !== 'all'
+              {appliedSearch || departmentFilter !== 'all'
                 ? 'No courses match your search or department filter.'
                 : 'No courses available.'}
             </p>
-            {(searchQuery || departmentFilter !== 'all') && (
+            {(appliedSearch || departmentFilter !== 'all') && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
                   setSearchQuery('');
                   setDepartmentFilter('all');
+                  if (appliedSearch) executeSearch('');
                 }}
               >
                 Reset Filters
@@ -436,6 +483,32 @@ export default function CourseManagement({
                     </td>
                     <td className="admin-actions-cell">
                       <div className="admin-row-actions">
+                        <button
+                          type="button"
+                          className={`btn ${isInCart(c.code) ? 'btn-primary' : 'btn-secondary'} btn-sm admin-action-btn`}
+                          disabled={cartBusyCode === normalizeCartCode(c.code)}
+                          onClick={async () => {
+                            const added = await toggleCartCourse(c);
+                            onNotify(
+                              'success',
+                              added
+                                ? `Added ${c.code} to report cart.`
+                                : `Removed ${c.code} from report cart.`
+                            );
+                          }}
+                          aria-label={
+                            isInCart(c.code)
+                              ? `Remove ${c.code} from report cart`
+                              : `Add ${c.code} to report cart`
+                          }
+                        >
+                          {isInCart(c.code) ? (
+                            <Check size={14} aria-hidden="true" />
+                          ) : (
+                            <ShoppingCart size={14} aria-hidden="true" />
+                          )}
+                          <span>{isInCart(c.code) ? 'In Cart' : 'Cart'}</span>
+                        </button>
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm admin-action-btn"
@@ -583,6 +656,14 @@ export default function CourseManagement({
             </div>
 
             <footer className="admin-modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={cartBusyCode === normalizeCartCode(selectedCourse.code)}
+                onClick={() => toggleCartCourse(selectedCourse)}
+              >
+                {isInCart(selectedCourse.code) ? '✓ In Report Cart' : '+ Add to Report Cart'}
+              </button>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"

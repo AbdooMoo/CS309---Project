@@ -152,6 +152,55 @@ export default function InstructorDashboard({ onLogout }) {
   const [showLogout, setShowLogout] = useState(false);
   const [studentCourseFilter, setStudentCourseFilter] = useState('All');
 
+  const handleSearchCourses = useCallback(async (query) => {
+    const dbCourses = await coursesApi.getAll({ search: query });
+    const list = Array.isArray(dbCourses) ? dbCourses : [];
+    const countByCode = new Map(courses.map((c) => [String(c.code || '').trim().toUpperCase(), c.enrolledCount || 0]));
+    return list.map((c) => {
+      const code = String(c.code || '').trim().toUpperCase();
+      return mapCourse(c, countByCode.get(code) || 0, sessions, records);
+    });
+  }, [courses, sessions, records]);
+
+  const handleSearchStudents = useCallback(async (query) => {
+    const dbUsers = await usersApi.getAll({ role: 'student', search: query });
+    const list = Array.isArray(dbUsers) ? dbUsers : [];
+    const byId = new Map(students.map((s) => [String(s.id), s]));
+    return list.map((u, idx) => {
+      const existing = byId.get(String(u._id));
+      if (existing) return existing;
+      const userEnrolled = Array.isArray(u.enrolledCourses)
+        ? u.enrolledCourses.map((x) => String(x || '').trim().toUpperCase()).filter(Boolean)
+        : [];
+      return {
+        id: u._id || `STU-${idx}`,
+        name: u.fullName,
+        academicId: u.universityId || 'Not assigned',
+        email: u.email,
+        phone: u.phone || '',
+        department: u.department || 'Computer Science',
+        level: u.academicYear || '3rd Year',
+        coursesEnrolled: userEnrolled,
+        overallAttendance: 0,
+        attendedSessions: 0,
+        excusedSessions: 0,
+        absentSessions: 0,
+        totalSessions: 0,
+        digitalIdStatus: 'Verified & Active',
+      };
+    });
+  }, [students]);
+
+  const handleSearchRecords = useCallback(async (query) => {
+    const dbRecords = await attendanceApi.getAll({ search: query });
+    return (Array.isArray(dbRecords) ? dbRecords : []).map(mapRecord);
+  }, []);
+
+  const handleSearchReviews = useCallback(async (query) => {
+    const dbReviews = await reviewsApi.getAll({ search: query });
+    return Array.isArray(dbReviews) ? dbReviews : [];
+  }, []);
+
   const syncFromServer = useCallback(async () => {
     try {
       const [dbCourses, dbSessions, dbRecords, dbUsers, dbReviews] = await Promise.all([
@@ -607,6 +656,7 @@ export default function InstructorDashboard({ onLogout }) {
         {activeSection === 'courses' && (
           <InstructorCourses
             courses={courses}
+            onSearch={handleSearchCourses}
             onAddCourse={() => setShowNewCourse(true)}
             onStartSession={startSession}
             onViewStudents={navigateToStudents}
@@ -625,6 +675,7 @@ export default function InstructorDashboard({ onLogout }) {
             students={students}
             courses={courses}
             initialCourseFilter={studentCourseFilter}
+            onSearch={handleSearchStudents}
             onSelectStudent={setSelectedStudent}
           />
         )}
@@ -632,6 +683,7 @@ export default function InstructorDashboard({ onLogout }) {
           <InstructorRecords
             records={records}
             courses={courses}
+            onSearch={handleSearchRecords}
             onUpdateRecordStatus={updateRecord}
             onSelectStudentByCode={openStudentByCode}
           />
@@ -640,6 +692,7 @@ export default function InstructorDashboard({ onLogout }) {
           <InstructorReviews
             reviews={reviews}
             courses={courses}
+            onSearch={handleSearchReviews}
             onSelectStudentByCode={openStudentByCode}
           />
         )}

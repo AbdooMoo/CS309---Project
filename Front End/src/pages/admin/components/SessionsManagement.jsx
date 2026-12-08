@@ -33,6 +33,8 @@ export default function SessionsManagement({
   onNotify,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [searching, setSearching] = useState(false);
   const [courseFilter, setCourseFilter] = useState('all');
   const [instructorFilter, setInstructorFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('');
@@ -68,6 +70,20 @@ export default function SessionsManagement({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [sessions]);
 
+  const executeSearch = async (nextQuery) => {
+    const trimmed = String(nextQuery || '').trim();
+    setSearching(true);
+    try {
+      const data = await sessionsApi.getAll({ search: trimmed });
+      setSessions(Array.isArray(data) ? data : []);
+      setAppliedSearch(trimmed);
+    } catch (error) {
+      if (onNotify) onNotify('error', error?.message || 'Failed to search sessions.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
   const filteredSessions = useMemo(() => {
     return sessions.filter((s) => {
       if (
@@ -91,19 +107,16 @@ export default function SessionsManagement({
       ) {
         return false;
       }
-      return matchesSearch(
-        [s.courseCode, s.courseName, s.instructorName, s.date, s.qrToken, s.status],
-        searchQuery
-      );
+      return true;
     });
-  }, [sessions, courseFilter, instructorFilter, dateFilter, statusFilter, searchQuery]);
+  }, [sessions, courseFilter, instructorFilter, dateFilter, statusFilter]);
 
   const {
     currentPage,
     setCurrentPage,
     paginatedItems: paginatedSessions,
     totalItems: totalSessionsCount,
-  } = usePagination(filteredSessions, 10, [courseFilter, instructorFilter, dateFilter, statusFilter, searchQuery]);
+  } = usePagination(filteredSessions, 10, [courseFilter, instructorFilter, dateFilter, statusFilter, appliedSearch]);
 
   const sessionRecords = useMemo(() => {
     if (!selectedSession) return [];
@@ -111,7 +124,7 @@ export default function SessionsManagement({
   }, [selectedSession, records]);
 
   const hasActiveFilters =
-    Boolean(searchQuery) ||
+    Boolean(appliedSearch) ||
     courseFilter !== 'all' ||
     instructorFilter !== 'all' ||
     Boolean(dateFilter) ||
@@ -123,6 +136,7 @@ export default function SessionsManagement({
     setInstructorFilter('all');
     setDateFilter('');
     setStatusFilter('all');
+    if (appliedSearch) executeSearch('');
   };
 
   const resetForm = () => {
@@ -238,27 +252,45 @@ export default function SessionsManagement({
         </div>
 
         <div className="admin-controls-bar">
-          <div className="admin-search-box">
-            <Search size={16} className="admin-search-icon" aria-hidden="true" />
-            <input
-              type="search"
-              className="admin-search-input"
-              placeholder="Search course, instructor, token, or date..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search sessions"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="admin-search-clear"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
+          <form
+            className="admin-search-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              executeSearch(searchQuery);
+            }}
+          >
+            <div className="admin-search-box">
+              <Search size={16} className="admin-search-icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="admin-search-input"
+                placeholder="Search course, instructor, token, or date..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search sessions"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="admin-search-clear"
+                  onClick={() => {
+                    setSearchQuery('');
+                    if (appliedSearch) executeSearch('');
+                  }}
+                  aria-label="Clear search"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm admin-search-submit"
+              disabled={searching}
+            >
+              {searching ? 'Searching...' : 'Search'}
+            </button>
+          </form>
 
           <div className="admin-filters-group">
             <select

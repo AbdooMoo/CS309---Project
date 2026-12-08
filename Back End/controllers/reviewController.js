@@ -21,6 +21,35 @@ export async function getReviews(req, res) {
       query = { status };
     }
 
+    const rawSearch = String(req.query.search || '').trim();
+    if (rawSearch) {
+      const escaped = rawSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      const matchingUsers = await User.find({
+        $or: [
+          { fullName: regex },
+          { universityId: regex },
+          { email: regex },
+          { department: regex },
+          { academicYear: regex },
+        ],
+      })
+        .select('universityId')
+        .lean();
+      const matchingStudentIds = matchingUsers.map((u) => u.universityId).filter(Boolean);
+      const searchOr = [
+        { author: regex },
+        { studentId: regex },
+        { course: regex },
+        { comment: regex },
+        { session: regex },
+      ];
+      if (matchingStudentIds.length > 0) {
+        searchOr.push({ studentId: { $in: matchingStudentIds } });
+      }
+      query = { ...query, $or: searchOr };
+    }
+
     const reviews = await Review.find(query).sort({ createdAt: -1 }).lean();
     const studentIds = [...new Set(reviews.map((r) => r.studentId).filter(Boolean))];
     const users =

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authApi } from '../services/api';
 
 const LEGACY_STORAGE_KEY = 'unitrack_user';
@@ -36,11 +36,11 @@ export function AuthProvider({ children }) {
     restoreSession();
   }, [restoreSession]);
 
-  const login = (userData) => {
+  const login = useCallback((userData) => {
     setUser(userData || null);
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     setUser(null);
     try {
       localStorage.removeItem(LEGACY_STORAGE_KEY);
@@ -52,14 +52,19 @@ export function AuthProvider({ children }) {
     } catch {
       return;
     }
-  };
+  }, []);
 
-  const updateUser = (updatedData) => {
+  const updateUser = useCallback((updatedData) => {
     setUser((prev) => (prev ? { ...prev, ...updatedData } : updatedData));
-  };
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, authLoading, login, logout, updateUser, restoreSession }),
+    [user, authLoading, login, logout, updateUser, restoreSession]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, authLoading, login, logout, updateUser, restoreSession }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );
