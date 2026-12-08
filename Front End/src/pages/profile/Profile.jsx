@@ -207,6 +207,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const [userComment, setUserComment] = useState('');
   const [reviews, setReviews] = useState([]);
   const [reviewFeedback, setReviewFeedback] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [allMarkedRead, setAllMarkedRead] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -410,7 +411,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
       setNotifications([...liveNotifs, ...recordNotifs]);
 
       if (Array.isArray(dbReviews)) {
-        setReviews(dbReviews);
+        setReviews(dbReviews.filter((r) => r.status === 'Approved'));
       }
     } catch {
       return;
@@ -650,10 +651,11 @@ export default function Profile({ onNavigateHome, onLogout }) {
   };
 
   const submitReview = async () => {
-    if (!userRating || !userComment.trim()) return;
+    if (!userRating || !userComment.trim() || submittingReview) return;
     setReviewFeedback('');
+    setSubmittingReview(true);
     try {
-      const created = await reviewsApi.create({
+      await reviewsApi.create({
         course: reviewCourse,
         session: 'Latest Session',
         rating: userRating,
@@ -661,24 +663,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
         author: `${studentName} (${studentId})`,
         studentId,
       });
-      setReviews((prev) => [created, ...prev]);
       setUserRating(0);
       setUserComment('');
-      setReviewFeedback('Review submitted and saved.');
-    } catch {
-      setReviews((prev) => [
-        {
-          course: reviewCourse,
-          session: 'Latest Session',
-          rating: userRating,
-          comment: userComment.trim(),
-          date: 'Today',
-          author: `${studentName} (${studentId})`,
-        },
-        ...prev,
-      ]);
-      setUserRating(0);
-      setUserComment('');
+      setReviewFeedback('Review submitted! It is pending admin approval before appearing publicly.');
+    } catch (error) {
+      setReviewFeedback(error?.message || 'Failed to submit review. Please try again.');
+    } finally {
+      setSubmittingReview(false);
     }
   };
 
@@ -1696,8 +1687,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   rows={4}
                 />
                 {reviewFeedback && <p className="sd-profile-feedback">{reviewFeedback}</p>}
-                <button type="button" className="sd-submit-review-btn" onClick={submitReview}>
-                  Submit Review
+                <button
+                  type="button"
+                  className="sd-submit-review-btn"
+                  disabled={submittingReview}
+                  onClick={submitReview}
+                >
+                  {submittingReview ? 'Submitting...' : 'Submit Review'}
                 </button>
               </div>
 
