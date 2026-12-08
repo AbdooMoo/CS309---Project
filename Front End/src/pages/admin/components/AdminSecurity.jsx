@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Lock, Info, Eye, EyeOff } from 'lucide-react';
+import { authApi } from '../../../services/api';
+import { validatePasswordPolicy } from '../../../utils/validation';
 
 export default function AdminSecurity({ onNotify }) {
   const [passwordForm, setPasswordForm] = useState({
@@ -8,6 +10,7 @@ export default function AdminSecurity({ onNotify }) {
     confirmPassword: '',
   });
   const [passwordErrors, setPasswordErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   const [showPasswords, setShowPasswords] = useState({
     current: false,
     new: false,
@@ -30,7 +33,7 @@ export default function AdminSecurity({ onNotify }) {
     setShowPasswords((prev) => ({ ...prev, [field]: !prev[field] }));
   };
 
-  const handleSavePassword = (e) => {
+  const handleSavePassword = async (e) => {
     e.preventDefault();
     const pErrs = {};
 
@@ -38,16 +41,9 @@ export default function AdminSecurity({ onNotify }) {
       pErrs.currentPassword = 'Current password is required.';
     }
 
-    if (!passwordForm.newPassword) {
-      pErrs.newPassword = 'New password is required.';
-    } else if (passwordForm.newPassword.length < 6) {
-      pErrs.newPassword = 'New password must be at least 6 characters.';
-    } else if (!/[A-Z]/.test(passwordForm.newPassword)) {
-      pErrs.newPassword = 'New password must contain at least one uppercase letter.';
-    } else if (!/[0-9]/.test(passwordForm.newPassword)) {
-      pErrs.newPassword = 'New password must contain at least one number.';
-    } else if (!/[^A-Za-z0-9]/.test(passwordForm.newPassword)) {
-      pErrs.newPassword = 'New password must contain at least one special character.';
+    const policy = validatePasswordPolicy(passwordForm.newPassword);
+    if (!policy.isValid) {
+      pErrs.newPassword = policy.error;
     } else if (
       passwordForm.currentPassword &&
       passwordForm.newPassword === passwordForm.currentPassword
@@ -67,17 +63,26 @@ export default function AdminSecurity({ onNotify }) {
     }
 
     setPasswordErrors({});
-    setPasswordForm({
-      currentPassword: '',
-      newPassword: '',
-      confirmPassword: '',
-    });
-
-    if (onNotify) {
-      onNotify(
-        'info',
-        'Password format validated in demo mode. The current backend does not provide a secure current-password verification endpoint, so no password was permanently changed.'
-      );
+    setSubmitting(true);
+    try {
+      const res = await authApi.changePassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      setPasswordForm({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: '',
+      });
+      if (onNotify) {
+        onNotify('success', res.message || 'Password updated successfully.');
+      }
+    } catch (error) {
+      if (onNotify) {
+        onNotify('error', error.message || 'Failed to update password.');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -216,12 +221,12 @@ export default function AdminSecurity({ onNotify }) {
           </div>
 
           <div className="card-actions-bar">
-            <button type="button" className="btn btn-cancel" onClick={handleCancelPassword}>
+            <button type="button" className="btn btn-cancel" onClick={handleCancelPassword} disabled={submitting}>
               Clear
             </button>
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
               <Lock size={15} aria-hidden="true" />
-              <span>Save Password</span>
+              <span>{submitting ? 'Updating...' : 'Save Password'}</span>
             </button>
           </div>
         </form>

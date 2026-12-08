@@ -38,6 +38,7 @@ const ROLE_TABS = [
   { key: 'all', label: 'All Users' },
   { key: 'student', label: 'Students' },
   { key: 'instructor', label: 'Instructors' },
+  { key: 'pending_instructors', label: 'Pending Instructors' },
   { key: 'admin', label: 'Admins' },
 ];
 
@@ -98,7 +99,10 @@ export default function UserManagement({
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
       const roleMatch =
-        roleFilter === 'all' || normalizeText(u.role) === roleFilter;
+        roleFilter === 'all' ||
+        (roleFilter === 'pending_instructors'
+          ? normalizeText(u.role) === 'instructor' && u.approvalStatus === 'Pending'
+          : normalizeText(u.role) === roleFilter);
       if (!roleMatch) return false;
       return matchesSearch(
         [
@@ -266,7 +270,7 @@ export default function UserManagement({
 
     setSubmitting(true);
     try {
-      const created = await usersApi.create({ ...userForm, isVerified: true });
+      const created = await usersApi.createByAdmin({ ...userForm });
       setUsers((prev) => [created, ...prev]);
       onNotify('success', `Created user ${created.fullName}.`);
       resetForm();
@@ -274,6 +278,21 @@ export default function UserManagement({
       onNotify('error', error.message || 'Failed to save user record.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleApproval = async (userItem, approvalStatus) => {
+    try {
+      const updated = await usersApi.updateApproval(userItem._id, approvalStatus);
+      setUsers((prev) =>
+        prev.map((item) => (item._id === userItem._id ? updated : item))
+      );
+      if (selectedUser && selectedUser._id === userItem._id) {
+        setSelectedUser(updated);
+      }
+      onNotify('success', `${userItem.fullName} marked as ${approvalStatus}.`);
+    } catch (error) {
+      onNotify('error', error.message || 'Failed to update instructor approval status.');
     }
   };
 
@@ -604,16 +623,47 @@ export default function UserManagement({
                       </span>
                     </td>
                     <td>
-                      <span
-                        className={`admin-badge ${
-                          u.status === 'Inactive' ? 'status-inactive' : 'status-active'
-                        }`}
-                      >
-                        {u.status || 'Active'}
-                      </span>
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <span
+                          className={`admin-badge ${
+                            u.status === 'Inactive' ? 'status-inactive' : 'status-active'
+                          }`}
+                        >
+                          {u.status || 'Active'}
+                        </span>
+                        {normalizeText(u.role) === 'instructor' && u.approvalStatus && u.approvalStatus !== 'Approved' && (
+                          <span
+                            className={`admin-badge ${
+                              u.approvalStatus === 'Rejected' ? 'status-inactive' : 'status-warning'
+                            }`}
+                          >
+                            {u.approvalStatus}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="admin-actions-cell">
                       <div className="admin-row-actions">
+                        {normalizeText(u.role) === 'instructor' && u.approvalStatus === 'Pending' && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm admin-action-btn"
+                              onClick={() => handleApproval(u, 'Approved')}
+                              aria-label={`Approve ${u.fullName}`}
+                            >
+                              <span>Approve</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-danger-outline btn-sm admin-action-btn"
+                              onClick={() => handleApproval(u, 'Rejected')}
+                              aria-label={`Reject ${u.fullName}`}
+                            >
+                              <span>Reject</span>
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm admin-action-btn"
