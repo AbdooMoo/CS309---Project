@@ -3,7 +3,16 @@ import User from '../models/User.js';
 
 export async function getReviews(req, res) {
   try {
-    const reviews = await Review.find().sort({ createdAt: -1 }).lean();
+    const { status, includeAll } = req.query;
+    const allowedStatuses = ['Pending Approval', 'Approved', 'Rejected'];
+    let query = { status: 'Approved' };
+    if (includeAll === 'true') {
+      query = allowedStatuses.includes(status) ? { status } : {};
+    } else if (allowedStatuses.includes(status) && status === 'Approved') {
+      query = { status: 'Approved' };
+    }
+
+    const reviews = await Review.find(query).sort({ createdAt: -1 }).lean();
     const studentIds = [...new Set(reviews.map((r) => r.studentId).filter(Boolean))];
     const users = studentIds.length > 0
       ? await User.find({ universityId: { $in: studentIds } })
@@ -56,6 +65,7 @@ export async function createReview(req, res) {
       comment,
       author: stu ? `${stu.fullName} (${stu.universityId})` : author,
       studentId,
+      status: 'Pending Approval',
     });
 
     return res.status(201).json({
@@ -63,6 +73,56 @@ export async function createReview(req, res) {
       studentDetails: stu || {
         fullName: author || 'Student',
         universityId: studentId || 'N/A',
+        email: '',
+        department: '',
+        academicYear: '',
+        phone: '',
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+}
+
+export async function updateReviewStatus(req, res) {
+  try {
+    const { status, adminId } = req.body;
+
+    if (!adminId) {
+      return res.status(403).json({ message: 'Admin authorization is required.' });
+    }
+
+    const adminUser = await User.findById(adminId).select('role').lean();
+    if (!adminUser || adminUser.role !== 'admin') {
+      return res.status(403).json({ message: 'Only administrators can approve or reject reviews.' });
+    }
+
+    if (status !== 'Approved' && status !== 'Rejected') {
+      return res.status(400).json({ message: 'Status must be Approved or Rejected.' });
+    }
+
+    const review = await Review.findByIdAndUpdate(
+      req.params.id,
+      { status },
+      { new: true, runValidators: true }
+    ).lean();
+
+    if (!review) {
+      return res.status(404).json({ message: 'Review not found.' });
+    }
+
+    let stu = null;
+    if (review.studentId) {
+      stu = await User.findOne({ universityId: String(review.studentId).trim() })
+        .select('fullName email universityId department academicYear phone')
+        .lean();
+    }
+
+    return res.status(200).json({
+      ...review,
+      studentDetails: stu || {
+        fullName: review.author || 'Student',
+        universityId: review.studentId || 'N/A',
         email: '',
         department: '',
         academicYear: '',
