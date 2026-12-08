@@ -1,29 +1,50 @@
 import React, { useState, useMemo } from 'react';
-import { Star } from 'lucide-react';
+import { Search, Star, X } from 'lucide-react';
 import Pagination, { usePagination } from '../../../components/Pagination';
 
-export default function InstructorReviews({ reviews = [], courses = [], onSelectStudentByCode }) {
+export default function InstructorReviews({ reviews = [], courses = [], onSearch, onSelectStudentByCode }) {
   const [courseFilter, setCourseFilter] = useState('All');
   const [query, setQuery] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
+  const [searchResults, setSearchResults] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
 
+  const sourceReviews = searchResults !== null ? searchResults : reviews;
   const filteredReviews = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return reviews.filter((r) => {
-      const matchesCourse =
-        courseFilter === 'All' || String(r.course || '').toUpperCase().includes(courseFilter.toUpperCase());
-      const stu = r.studentDetails || {};
-      const haystack = `${stu.fullName || r.author || ''} ${stu.universityId || r.studentId || ''} ${stu.email || ''} ${stu.department || ''} ${r.course || ''} ${r.comment || ''}`.toLowerCase();
-      const matchesQuery = !q || haystack.includes(q);
-      return matchesCourse && matchesQuery;
-    });
-  }, [reviews, courseFilter, query]);
+    return sourceReviews.filter((r) => (
+      courseFilter === 'All' || String(r.course || '').toUpperCase().includes(courseFilter.toUpperCase())
+    ));
+  }, [sourceReviews, courseFilter]);
 
   const {
     currentPage,
     setCurrentPage,
     paginatedItems: paginatedReviews,
     totalItems,
-  } = usePagination(filteredReviews, 6, [courseFilter, query]);
+  } = usePagination(filteredReviews, 6, [courseFilter, appliedQuery]);
+
+  const executeSearch = async (nextQuery) => {
+    const trimmed = String(nextQuery || '').trim();
+    if (!trimmed) {
+      setSearchResults(null);
+      setAppliedQuery('');
+      setSearchError('');
+      return;
+    }
+    if (!onSearch) return;
+    setSearching(true);
+    setSearchError('');
+    try {
+      const results = await onSearch(trimmed);
+      setSearchResults(results);
+      setAppliedQuery(trimmed);
+    } catch (error) {
+      setSearchError(error?.message || 'Failed to search reviews.');
+    } finally {
+      setSearching(false);
+    }
+  };
 
   const avgRating = useMemo(() => {
     if (filteredReviews.length === 0) return '0.0';
@@ -49,16 +70,48 @@ export default function InstructorReviews({ reviews = [], courses = [], onSelect
               <option key={course.id} value={course.code}>{course.code}</option>
             ))}
           </select>
-          <input
-            className="search-input"
-            type="search"
-            aria-label="Search reviews"
-            placeholder="Student name, ID, or comment"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
+          <form
+            className="instructor-search-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              executeSearch(query);
+            }}
+          >
+            <div className="student-search-box">
+              <Search size={15} className="student-search-icon" aria-hidden="true" />
+              <input
+                className="search-input student-search-input"
+                type="text"
+                aria-label="Search reviews"
+                placeholder="Student name, ID, or comment"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              {query && (
+                <button
+                  type="button"
+                  className="student-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setQuery('');
+                    if (appliedQuery) executeSearch('');
+                  }}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="button button-primary button-small"
+              disabled={searching}
+            >
+              {searching ? 'Searching...' : 'Search'}
+            </button>
+          </form>
         </div>
       </div>
+      {searchError && <p className="profile-upload-status profile-upload-error" role="alert">{searchError}</p>}
 
       <div className="session-list">
         {paginatedReviews.map((review, index) => {

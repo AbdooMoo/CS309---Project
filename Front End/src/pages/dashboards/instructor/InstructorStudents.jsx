@@ -2,24 +2,46 @@ import React, { useState } from 'react';
 import { Search, X } from 'lucide-react';
 import Pagination, { usePagination } from '../../../components/Pagination';
 
-export default function InstructorStudents({ students, courses, initialCourseFilter, onSelectStudent }) {
+export default function InstructorStudents({ students, courses, initialCourseFilter, onSearch, onSelectStudent }) {
   const [courseFilter, setCourseFilter] = useState(initialCourseFilter);
   const [query, setQuery] = useState('');
-  const normalizedQuery = query.trim().toLowerCase();
-  const visibleStudents = students.filter((student) => {
-    const matchesCourse = courseFilter === 'All' || student.coursesEnrolled.includes(courseFilter);
-    if (!normalizedQuery) return matchesCourse;
-    const matchesQuery = `${student.name} ${student.academicId} ${student.id} ${student.email}`
-      .toLowerCase()
-      .includes(normalizedQuery);
-    return matchesCourse && matchesQuery;
-  });
+  const [appliedQuery, setAppliedQuery] = useState('');
+  const [searchResults, setSearchResults] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+
+  const sourceStudents = searchResults !== null ? searchResults : students;
+  const visibleStudents = sourceStudents.filter((student) => (
+    courseFilter === 'All' || student.coursesEnrolled.includes(courseFilter)
+  ));
   const {
     currentPage,
     setCurrentPage,
     paginatedItems: paginatedStudents,
     totalItems,
-  } = usePagination(visibleStudents, 8, [courseFilter, query]);
+  } = usePagination(visibleStudents, 8, [courseFilter, appliedQuery]);
+
+  const executeSearch = async (nextQuery) => {
+    const trimmed = String(nextQuery || '').trim();
+    if (!trimmed) {
+      setSearchResults(null);
+      setAppliedQuery('');
+      setSearchError('');
+      return;
+    }
+    if (!onSearch) return;
+    setSearching(true);
+    setSearchError('');
+    try {
+      const results = await onSearch(trimmed);
+      setSearchResults(results);
+      setAppliedQuery(trimmed);
+    } catch (error) {
+      setSearchError(error?.message || 'Failed to search students.');
+    } finally {
+      setSearching(false);
+    }
+  };
 
   return (
     <section className="view-section">
@@ -35,29 +57,48 @@ export default function InstructorStudents({ students, courses, initialCourseFil
             <option value="All">All courses</option>
             {courses.map((course) => <option key={course.id} value={course.code}>{course.code}</option>)}
           </select>
-          <div className="student-search-box">
-            <Search size={15} className="student-search-icon" aria-hidden="true" />
-            <input
-              className="search-input student-search-input"
-              type="text"
-              aria-label="Search students"
-              placeholder="Search by student name, ID or email..."
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            {query && (
-              <button
-                type="button"
-                className="student-search-clear"
-                aria-label="Clear search"
-                onClick={() => setQuery('')}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            )}
-          </div>
+          <form
+            className="instructor-search-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              executeSearch(query);
+            }}
+          >
+            <div className="student-search-box">
+              <Search size={15} className="student-search-icon" aria-hidden="true" />
+              <input
+                className="search-input student-search-input"
+                type="text"
+                aria-label="Search students"
+                placeholder="Search by student name, ID or email..."
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              {query && (
+                <button
+                  type="button"
+                  className="student-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setQuery('');
+                    if (appliedQuery) executeSearch('');
+                  }}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="button button-primary button-small"
+              disabled={searching}
+            >
+              {searching ? 'Searching...' : 'Search'}
+            </button>
+          </form>
         </div>
       </div>
+      {searchError && <p className="profile-upload-status profile-upload-error" role="alert">{searchError}</p>}
 
       <div className="table-scroll">
         <table className="data-table">
