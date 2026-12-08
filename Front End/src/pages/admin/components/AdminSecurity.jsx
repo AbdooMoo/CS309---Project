@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, Info, Eye, EyeOff } from 'lucide-react';
+import { Lock, Eye, EyeOff } from 'lucide-react';
 import { authApi } from '../../../services/api';
 import { validatePasswordPolicy } from '../../../utils/validation';
 
@@ -105,18 +105,8 @@ export default function AdminSecurity({ onNotify }) {
             </div>
             <div>
               <h3 className="card-title">Security &amp; Password</h3>
-              <p className="card-subtitle">
-                Update your system access credentials and review password policies
-              </p>
             </div>
           </div>
-        </div>
-
-        <div className="security-info-box">
-          <Info size={18} className="security-info-icon" aria-hidden="true" />
-          <span>
-            Passwords must be at least 6 characters and contain at least one uppercase letter, one number, and one special character.
-          </span>
         </div>
 
         <form onSubmit={handleSavePassword} noValidate>

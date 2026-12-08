@@ -393,7 +393,6 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
               </div>
               <div>
                 <h3 className="card-title">Personal Information</h3>
-                <p className="card-subtitle">Manage your personal and institutional contact credentials</p>
               </div>
             </div>
             {!isEditingPersonal && (
@@ -570,7 +569,6 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
               </div>
               <div>
                 <h3 className="card-title">Account Information</h3>
-                <p className="card-subtitle">System credentials and access rights</p>
               </div>
             </div>
           </div>

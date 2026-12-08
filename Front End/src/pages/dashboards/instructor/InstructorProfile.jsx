@@ -188,9 +188,6 @@ export default function InstructorProfile({ onProfileUpdated }) {
         <div>
           <span className="subview-pretag">FACULTY IDENTITY &amp; CREDENTIALS</span>
           <h2 className="subview-title-serif">My Profile</h2>
-          <p className="subview-description">
-            Your official faculty identification, office hours, departmental contact details, and academic profile.
-          </p>
         </div>
 
         <div className="subview-header-actions">

@@ -40,9 +40,6 @@ export default function InstructorReports({ courses }) {
         <div>
           <span className="subview-pretag">ANALYTICS &amp; COMPLIANCE</span>
           <h2 className="subview-title-serif">Attendance Reports &amp; Report Cart</h2>
-          <p className="subview-description">
-            Batch-export multi-course attendance certificates, track semester weekly trends, and manage university attendance compliance.
-          </p>
         </div>
       </div>
 

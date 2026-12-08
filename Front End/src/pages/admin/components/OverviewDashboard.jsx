@@ -253,7 +253,6 @@ export default function OverviewDashboard({
             </div>
             <div>
               <h3 className="admin-card-title">Quick Actions</h3>
-              <p className="admin-card-subtitle">Jump directly to common administrative workflows</p>
             </div>
           </div>
         </div>

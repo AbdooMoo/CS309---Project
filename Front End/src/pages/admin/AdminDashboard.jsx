@@ -35,11 +35,9 @@ const PAGE_METADATA = {
   },
   profile: {
     title: 'My Profile',
-    subtitle: 'Manage your administrator personal details and account credentials',
   },
   security: {
     title: 'Security',
-    subtitle: 'Review password requirements and update account security settings',
   },
 };
 

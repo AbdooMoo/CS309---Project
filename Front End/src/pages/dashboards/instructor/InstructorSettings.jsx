@@ -23,9 +23,6 @@ export default function InstructorSettings() {
         <div>
           <span className="subview-pretag">PORTAL PREFERENCES</span>
           <h2 className="subview-title-serif">System Settings</h2>
-          <p className="subview-description">
-            Configure dynamic QR anti-fraud parameters, Cairo University attendance enforcement bylaws, and alerts.
-          </p>
         </div>
 
         <div className="subview-header-actions">
