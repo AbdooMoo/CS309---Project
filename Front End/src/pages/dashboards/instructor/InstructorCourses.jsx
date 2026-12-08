@@ -1,10 +1,17 @@
 import React, { useState } from 'react';
+import Pagination, { usePagination } from '../../../components/Pagination';
 
 export default function InstructorCourses({ courses, onAddCourse, onStartSession, onViewStudents }) {
   const [query, setQuery] = useState('');
   const filteredCourses = courses.filter((course) => (
     `${course.code} ${course.name}`.toLowerCase().includes(query.toLowerCase())
   ));
+  const {
+    currentPage,
+    setCurrentPage,
+    paginatedItems: paginatedCourses,
+    totalItems,
+  } = usePagination(filteredCourses, 6, [query]);
 
   return (
     <section className="view-section">
@@ -26,7 +33,7 @@ export default function InstructorCourses({ courses, onAddCourse, onStartSession
       </div>
 
       <div className="course-list">
-        {filteredCourses.map((course) => (
+        {paginatedCourses.map((course) => (
           <article className="course-row" key={course.id}>
             <div className="course-code">{course.code}</div>
             <div className="course-details">
@@ -50,6 +57,13 @@ export default function InstructorCourses({ courses, onAddCourse, onStartSession
         ))}
         {filteredCourses.length === 0 && <p className="empty-state">No courses match that search.</p>}
       </div>
+      <Pagination
+        currentPage={currentPage}
+        totalItems={totalItems}
+        itemsPerPage={6}
+        onPageChange={setCurrentPage}
+        itemLabel="courses"
+      />
     </section>
   );
 }

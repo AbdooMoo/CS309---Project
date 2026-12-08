@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Pagination, { usePagination } from '../../../components/Pagination';
 
 const statuses = ['Present', 'Late', 'Excused', 'Absent'];
 
@@ -14,6 +15,12 @@ export default function InstructorRecords({ records, courses, onUpdateRecordStat
       .includes(query.toLowerCase());
     return matchesCourse && matchesStatus && matchesQuery;
   });
+  const {
+    currentPage,
+    setCurrentPage,
+    paginatedItems: paginatedRecords,
+    totalItems,
+  } = usePagination(visibleRecords, 10, [courseFilter, statusFilter, query]);
 
   return (
     <section className="view-section">
@@ -62,7 +69,7 @@ export default function InstructorRecords({ records, courses, onUpdateRecordStat
             </tr>
           </thead>
           <tbody>
-            {visibleRecords.map((record) => (
+            {paginatedRecords.map((record) => (
               <tr key={record.id}>
                 <td>
                   <button
@@ -94,6 +101,13 @@ export default function InstructorRecords({ records, courses, onUpdateRecordStat
         </table>
         {visibleRecords.length === 0 && <p className="empty-state">No records match those filters.</p>}
       </div>
+      <Pagination
+        currentPage={currentPage}
+        totalItems={totalItems}
+        itemsPerPage={10}
+        onPageChange={setCurrentPage}
+        itemLabel="records"
+      />
     </section>
   );
 }

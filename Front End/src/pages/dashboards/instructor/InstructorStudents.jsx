@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Search, X } from 'lucide-react';
+import Pagination, { usePagination } from '../../../components/Pagination';
 
 export default function InstructorStudents({ students, courses, initialCourseFilter, onSelectStudent }) {
   const [courseFilter, setCourseFilter] = useState(initialCourseFilter);
@@ -13,6 +14,12 @@ export default function InstructorStudents({ students, courses, initialCourseFil
       .includes(normalizedQuery);
     return matchesCourse && matchesQuery;
   });
+  const {
+    currentPage,
+    setCurrentPage,
+    paginatedItems: paginatedStudents,
+    totalItems,
+  } = usePagination(visibleStudents, 8, [courseFilter, query]);
 
   return (
     <section className="view-section">
@@ -65,7 +72,7 @@ export default function InstructorStudents({ students, courses, initialCourseFil
             </tr>
           </thead>
           <tbody>
-            {visibleStudents.map((student) => (
+            {paginatedStudents.map((student) => (
               <tr key={student.id}>
                 <td>
                   <strong>{student.name}</strong>
@@ -86,6 +93,13 @@ export default function InstructorStudents({ students, courses, initialCourseFil
         </table>
         {visibleStudents.length === 0 && <p className="empty-state">No students found</p>}
       </div>
+      <Pagination
+        currentPage={currentPage}
+        totalItems={totalItems}
+        itemsPerPage={8}
+        onPageChange={setCurrentPage}
+        itemLabel="students"
+      />
     </section>
   );
 }

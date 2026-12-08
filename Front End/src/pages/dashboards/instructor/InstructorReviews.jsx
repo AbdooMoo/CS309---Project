@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Star } from 'lucide-react';
+import Pagination, { usePagination } from '../../../components/Pagination';
 
 export default function InstructorReviews({ reviews = [], courses = [], onSelectStudentByCode }) {
   const [courseFilter, setCourseFilter] = useState('All');
@@ -16,6 +17,13 @@ export default function InstructorReviews({ reviews = [], courses = [], onSelect
       return matchesCourse && matchesQuery;
     });
   }, [reviews, courseFilter, query]);
+
+  const {
+    currentPage,
+    setCurrentPage,
+    paginatedItems: paginatedReviews,
+    totalItems,
+  } = usePagination(filteredReviews, 6, [courseFilter, query]);
 
   const avgRating = useMemo(() => {
     if (filteredReviews.length === 0) return '0.0';
@@ -53,7 +61,7 @@ export default function InstructorReviews({ reviews = [], courses = [], onSelect
       </div>
 
       <div className="session-list">
-        {filteredReviews.map((review, index) => {
+        {paginatedReviews.map((review, index) => {
           const stu = review.studentDetails || {};
           const stuName = stu.fullName || review.author || 'Student';
           const stuCode = stu.universityId || review.studentId || 'N/A';
@@ -99,6 +107,13 @@ export default function InstructorReviews({ reviews = [], courses = [], onSelect
           <p className="empty-state">No student reviews match those filters yet.</p>
         )}
       </div>
+      <Pagination
+        currentPage={currentPage}
+        totalItems={totalItems}
+        itemsPerPage={6}
+        onPageChange={setCurrentPage}
+        itemLabel="reviews"
+      />
     </section>
   );
 }
