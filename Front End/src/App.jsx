@@ -8,7 +8,8 @@ import InstructorDashboard from './pages/dashboards/instructor/InstructorDashboa
 import AdminDashboard from './pages/admin/AdminDashboard';
 import { useAuth, getHomePathForRole } from './context/AuthContext';
 import { coursesApi, sessionsApi, attendanceApi, usersApi } from './services/api';
-import { ArrowLeft, ArrowRight, BookOpen } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, LogOut } from 'lucide-react';
+import SignOutConfirmModal from './components/SignOutConfirmModal';
 import './App.css';
 
 const destinations = {
@@ -41,11 +42,12 @@ const FALLBACK_REPORT_COURSES = [
   { code: 'CS309', name: 'Web Development', sessionsCount: 18, rate: '90%' },
 ];
 
-function DestinationPage() {
+function DestinationPage({ onLogout }) {
   const location = useLocation();
   const { user } = useAuth();
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const destination = destinations[location.pathname];
-  if (!destination) return <NotFoundPage />;
+  if (!destination) return <NotFoundPage onLogout={onLogout} />;
   const Icon = destination.icon;
   const normalizeCode = (c) => String(c || '').replace(/\s+/g, '').toUpperCase();
   const initialSelected = Array.isArray(location.state?.selectedCourses)
@@ -172,12 +174,33 @@ function DestinationPage() {
         <Link className="destination-login" to={user ? getHomePathForRole(user.role) : '/login'}>
           {user ? 'Go to portal' : 'Sign in'} <ArrowRight size={15} />
         </Link>
+        {user && (
+          <button
+            type="button"
+            className="destination-link"
+            style={{ background: 'transparent', border: 0, cursor: 'pointer', marginLeft: '16px' }}
+            onClick={() => setShowLogoutConfirm(true)}
+          >
+            <LogOut size={15} /> Sign Out
+          </button>
+        )}
       </div>
+      <SignOutConfirmModal
+        open={showLogoutConfirm}
+        onCancel={() => setShowLogoutConfirm(false)}
+        onConfirm={() => {
+          setShowLogoutConfirm(false);
+          onLogout?.();
+        }}
+      />
     </main>
   );
 }
 
-function NotFoundPage() {
+function NotFoundPage({ onLogout }) {
+  const { user } = useAuth();
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
   return (
     <main className="destination-page">
       <div className="destination-card">
@@ -187,7 +210,25 @@ function NotFoundPage() {
         <Link className="destination-link" to="/">
           <ArrowLeft size={16} /> Back to UniTrack home
         </Link>
+        {user && (
+          <button
+            type="button"
+            className="destination-link"
+            style={{ background: 'transparent', border: 0, cursor: 'pointer', marginLeft: '16px' }}
+            onClick={() => setShowLogoutConfirm(true)}
+          >
+            <LogOut size={15} /> Sign Out
+          </button>
+        )}
       </div>
+      <SignOutConfirmModal
+        open={showLogoutConfirm}
+        onCancel={() => setShowLogoutConfirm(false)}
+        onConfirm={() => {
+          setShowLogoutConfirm(false);
+          onLogout?.();
+        }}
+      />
     </main>
   );
 }
@@ -318,9 +359,9 @@ export default function App() {
           }
         />
         {Object.keys(destinations).map((path) => (
-          <Route key={path} path={path} element={<DestinationPage />} />
+          <Route key={path} path={path} element={<DestinationPage onLogout={handleLogout} />} />
         ))}
-        <Route path="*" element={<NotFoundPage />} />
+        <Route path="*" element={<NotFoundPage onLogout={handleLogout} />} />
       </Routes>
     </div>
   );

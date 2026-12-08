@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, getHomePathForRole } from './context/AuthContext';
 import { sessionsApi, attendanceApi } from './services/api';
-import LogOutConfirmModal from './pages/dashboards/instructor/modals/LogOutConfirmModal';
+import SignOutConfirmModal from './components/SignOutConfirmModal';
 import {
   ArrowDown,
   ArrowRight,
@@ -613,17 +613,15 @@ function LandingPage() {
         <div className="content-width footer-bottom"><span>© {new Date().getFullYear()} UniTrack · Faculty of Science</span><span>Built for a better class day <span className="footer-heart">✦</span></span></div>
       </footer>
 
-      {showLogoutConfirm && (
-        <LogOutConfirmModal
-          description="Are you sure you want to leave your account?"
-          onCancel={() => setShowLogoutConfirm(false)}
-          onConfirm={() => {
-            setShowLogoutConfirm(false);
-            logout();
-            navigate('/');
-          }}
-        />
-      )}
+      <SignOutConfirmModal
+        open={showLogoutConfirm}
+        onCancel={() => setShowLogoutConfirm(false)}
+        onConfirm={() => {
+          setShowLogoutConfirm(false);
+          logout();
+          navigate('/');
+        }}
+      />
     </div>
   );
 }
