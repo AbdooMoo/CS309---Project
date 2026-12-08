@@ -1,0 +1,167 @@
+.unitrack-signout-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(31, 25, 27, 0.5);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  z-index: 1000;
+}
+
+.unitrack-signout-panel {
+  width: min(100%, 460px);
+  max-height: 90vh;
+  background: #ffffff;
+  border: 1px solid #e9e0d7;
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(31, 25, 27, 0.24);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.unitrack-signout-header {
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid #e9e0d7;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.unitrack-signout-head {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.unitrack-signout-icon {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f8eff1;
+  color: #5a1828;
+  border: 1px solid #ecc9d2;
+}
+
+.unitrack-signout-header h2 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #5a1828;
+  margin: 0;
+}
+
+.unitrack-signout-close {
+  background: transparent;
+  border: 1px solid #e9e0d7;
+  color: #85818a;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.unitrack-signout-close:hover {
+  background: #f8eff1;
+  color: #5a1828;
+}
+
+.unitrack-signout-close:focus-visible,
+.unitrack-signout-btn:focus-visible {
+  outline: 2px solid #c49a52;
+  outline-offset: 2px;
+}
+
+.unitrack-signout-body {
+  padding: 1.35rem 1.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.unitrack-signout-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #252329;
+  line-height: 1.55;
+}
+
+.unitrack-signout-footer {
+  padding: 1rem 1.5rem;
+  border-top: 1px solid #e9e0d7;
+  background: #fcfaf7;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.unitrack-signout-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 9px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  font-family: inherit;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.unitrack-signout-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.unitrack-signout-btn-cancel {
+  background-color: #f3f4f6;
+  color: #4b5563;
+  border-color: #e5e7eb;
+}
+
+.unitrack-signout-btn-cancel:hover:not(:disabled) {
+  background-color: #e5e7eb;
+  color: #1f2937;
+}
+
+.unitrack-signout-btn-confirm {
+  background-color: #5a1828;
+  color: #ffffff;
+  border-color: #5a1828;
+  box-shadow: 0 4px 12px rgba(90, 24, 40, 0.15);
+}
+
+.unitrack-signout-btn-confirm:hover:not(:disabled) {
+  background-color: #45121e;
+  border-color: #45121e;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 640px) {
+  .unitrack-signout-footer {
+    flex-direction: column-reverse;
+  }
+
+  .unitrack-signout-footer .unitrack-signout-btn {
+    width: 100%;
+  }
+}
