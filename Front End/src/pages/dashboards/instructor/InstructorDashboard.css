@@ -135,6 +135,14 @@
   color: #ffffff;
 }
 
+.instructor-collapse-btn:focus-visible,
+.instructor-mobile-close-btn:focus-visible,
+.instructor-nav-link:focus-visible,
+.instructor-mobile-menu-btn:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
 .instructor-mobile-close-btn {
   display: none;
 }
