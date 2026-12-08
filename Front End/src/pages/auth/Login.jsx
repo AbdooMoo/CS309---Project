@@ -152,22 +152,6 @@ export default function Login({ onNavigateToRegister, onLoginSuccess }) {
     }
   };
 
-  const handleQuickFill = (role) => {
-    if (role === 'student') {
-      setEmail('mohamed.ahmed@science.cu.edu.eg');
-      setPassword('Student#2026');
-    } else if (role === 'instructor') {
-      setEmail('dr.instructor@science.cu.edu.eg');
-      setPassword('Faculty#2026');
-    } else {
-      setEmail('admin.tariq@science.cu.edu.eg');
-      setPassword('Admin#2026');
-    }
-    setErrors({});
-    setLoginFeedback(null);
-    setTouched({ email: true, password: true });
-  };
-
   return (
     <div
       className="unitrack-auth-wrapper"
@@ -300,31 +284,6 @@ export default function Login({ onNavigateToRegister, onLoginSuccess }) {
               <p className="form-subtitle">
                 Use your university email to check in to lectures, see your attendance history, and open your digital ID.
               </p>
-            </div>
-
-            <div className="demo-credentials-box">
-              <span className="demo-label">Quick Test:</span>
-              <button
-                type="button"
-                className="demo-pill"
-                onClick={() => handleQuickFill('student')}
-              >
-                Student
-              </button>
-              <button
-                type="button"
-                className="demo-pill"
-                onClick={() => handleQuickFill('instructor')}
-              >
-                Instructor
-              </button>
-              <button
-                type="button"
-                className="demo-pill"
-                onClick={() => handleQuickFill('admin')}
-              >
-                Admin
-              </button>
             </div>
 
             {loginFeedback && (

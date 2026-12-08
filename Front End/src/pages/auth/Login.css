@@ -342,39 +342,6 @@
   color: var(--text-muted);
 }
 
-.demo-credentials-box {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  background-color: var(--bg-cream);
-  border: 1px dashed var(--gold-accent);
-  border-radius: 8px;
-}
-
-.demo-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--wine-dark);
-}
-
-.demo-pill {
-  background-color: #ffffff;
-  border: 1px solid var(--border-light);
-  border-radius: 6px;
-  padding: 0.2rem 0.55rem;
-  font-size: 0.725rem;
-  font-weight: 600;
-  color: var(--wine-primary);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.demo-pill:hover {
-  background-color: var(--wine-light);
-  border-color: var(--wine-primary);
-}
-
 .feedback-alert {
   display: flex;
   align-items: center;
