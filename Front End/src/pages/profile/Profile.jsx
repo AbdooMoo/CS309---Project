@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { authApi, coursesApi, sessionsApi, attendanceApi, reviewsApi, usersApi } from '../../services/api';
 import SignOutConfirmModal from '../../components/SignOutConfirmModal';
+import Pagination, { usePagination } from '../../components/Pagination';
 import './Profile.css';
 
 const COURSES_DATA = [
@@ -722,6 +723,34 @@ export default function Profile({ onNavigateHome, onLogout }) {
     ? attendanceHistory
     : attendanceHistory.filter((r) => r.course.includes(effectiveFilterCourse));
 
+  const {
+    currentPage: catalogPage,
+    setCurrentPage: setCatalogPage,
+    paginatedItems: paginatedCatalogCourses,
+    totalItems: totalCatalogCourses,
+  } = usePagination(catalogCourses, 6, []);
+
+  const {
+    currentPage: historyPage,
+    setCurrentPage: setHistoryPage,
+    paginatedItems: paginatedHistory,
+    totalItems: totalHistoryItems,
+  } = usePagination(filteredHistory, 8, [effectiveFilterCourse]);
+
+  const {
+    currentPage: notifPage,
+    setCurrentPage: setNotifPage,
+    paginatedItems: paginatedNotifications,
+    totalItems: totalNotifications,
+  } = usePagination(notifications, 8, []);
+
+  const {
+    currentPage: reviewsPage,
+    setCurrentPage: setReviewsPage,
+    paginatedItems: paginatedReviews,
+    totalItems: totalReviews,
+  } = usePagination(reviews, 6, []);
+
   const normalizedCourseSearch = courseSearch.trim().toLowerCase();
   const filteredDashboardCourses = normalizedCourseSearch
     ? coursesList.filter(
@@ -1297,7 +1326,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   <p className="sd-search-empty-note">No courses are currently configured in the catalog.</p>
                 ) : (
                   <div className="sd-catalog-grid">
-                    {catalogCourses.map((course) => {
+                    {paginatedCatalogCourses.map((course) => {
                       const isEnrolled = enrolledCourseSet.has(String(course.code || '').trim().toUpperCase());
                       const isBusy = enrollBusyCode === course.code;
                       return (
@@ -1337,6 +1366,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
                     })}
                   </div>
                 )}
+                <Pagination
+                  currentPage={catalogPage}
+                  totalItems={totalCatalogCourses}
+                  itemsPerPage={6}
+                  onPageChange={setCatalogPage}
+                  itemLabel="courses"
+                />
               </div>
             </div>
           )}
@@ -1399,7 +1435,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                         </td>
                       </tr>
                     ) : (
-                      filteredHistory.map((row, i) => (
+                      paginatedHistory.map((row, i) => (
                         <tr key={i}>
                           <td>{row.course}</td>
                           <td>{row.date}</td>
@@ -1415,6 +1451,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   </tbody>
                 </table>
               </div>
+              <Pagination
+                currentPage={historyPage}
+                totalItems={totalHistoryItems}
+                itemsPerPage={8}
+                onPageChange={setHistoryPage}
+                itemLabel="records"
+              />
             </div>
           )}
 
@@ -1589,7 +1632,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 {notifications.length === 0 ? (
                   <p className="sd-search-empty-note">No notifications yet. Live sessions and check-ins will appear here.</p>
                 ) : (
-                  notifications.map((n, i) => (
+                  paginatedNotifications.map((n, i) => (
                     <div key={i} className={`sd-notif-item ${!n.read ? 'notif-unread' : ''}`}>
                       <div className={`sd-notif-dot notif-type-${n.type}`}></div>
                       <div className="sd-notif-body">
@@ -1602,6 +1645,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   ))
                 )}
               </div>
+              <Pagination
+                currentPage={notifPage}
+                totalItems={totalNotifications}
+                itemsPerPage={8}
+                onPageChange={setNotifPage}
+                itemLabel="notifications"
+              />
             </div>
           )}
 
@@ -1652,7 +1702,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
               </div>
 
               <div className="sd-reviews-list">
-                {reviews.map((r, i) => (
+                {paginatedReviews.map((r, i) => (
                   <div key={i} className="sd-review-card">
                     <div className="sd-review-top">
                       <div className="sd-review-meta">
@@ -1670,6 +1720,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   </div>
                 ))}
               </div>
+              <Pagination
+                currentPage={reviewsPage}
+                totalItems={totalReviews}
+                itemsPerPage={6}
+                onPageChange={setReviewsPage}
+                itemLabel="reviews"
+              />
             </div>
           )}
 
