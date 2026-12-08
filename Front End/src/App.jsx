@@ -246,7 +246,7 @@ export default function App() {
         <Route
           path="/profile"
           element={
-            <ProtectedRoute allowedRoles={['student', 'admin']}>
+            <ProtectedRoute allowedRoles={['student']}>
               <Profile onNavigateHome={() => navigate('/')} onLogout={handleLogout} />
             </ProtectedRoute>
           }
@@ -254,7 +254,7 @@ export default function App() {
         <Route
           path="/student"
           element={
-            <ProtectedRoute allowedRoles={['student', 'admin']}>
+            <ProtectedRoute allowedRoles={['student']}>
               <Profile onNavigateHome={() => navigate('/')} onLogout={handleLogout} />
             </ProtectedRoute>
           }
@@ -262,7 +262,7 @@ export default function App() {
         <Route
           path="/student-profile"
           element={
-            <ProtectedRoute allowedRoles={['student', 'admin']}>
+            <ProtectedRoute allowedRoles={['student']}>
               <Profile onNavigateHome={() => navigate('/')} onLogout={handleLogout} />
             </ProtectedRoute>
           }
@@ -270,7 +270,7 @@ export default function App() {
         <Route
           path="/student-dashboard"
           element={
-            <ProtectedRoute allowedRoles={['student', 'admin']}>
+            <ProtectedRoute allowedRoles={['student']}>
               <Profile onNavigateHome={() => navigate('/')} onLogout={handleLogout} />
             </ProtectedRoute>
           }
@@ -278,7 +278,7 @@ export default function App() {
         <Route
           path="/instructor/*"
           element={
-            <ProtectedRoute allowedRoles={['instructor', 'admin']}>
+            <ProtectedRoute allowedRoles={['instructor']}>
               <InstructorDashboard onLogout={handleLogout} />
             </ProtectedRoute>
           }
@@ -286,7 +286,7 @@ export default function App() {
         <Route
           path="/instructor-dashboard/*"
           element={
-            <ProtectedRoute allowedRoles={['instructor', 'admin']}>
+            <ProtectedRoute allowedRoles={['instructor']}>
               <InstructorDashboard onLogout={handleLogout} />
             </ProtectedRoute>
           }
