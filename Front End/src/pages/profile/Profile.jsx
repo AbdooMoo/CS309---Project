@@ -201,6 +201,11 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const streamRef = useRef(null);
   const [filterCourse, setFilterCourse] = useState('all');
   const [courseSearch, setCourseSearch] = useState('');
+  const [appliedCourseSearch, setAppliedCourseSearch] = useState('');
+  const [searchCourseResults, setSearchCourseResults] = useState(null);
+  const [searchActivityResults, setSearchActivityResults] = useState(null);
+  const [searchingCourses, setSearchingCourses] = useState(false);
+  const [courseSearchError, setCourseSearchError] = useState('');
   const [favoriteCourses, setFavoriteCourses] = useState(() =>
     Array.isArray(user?.favoriteCourses) ? user.favoriteCourses : []
   );
@@ -753,19 +758,51 @@ export default function Profile({ onNavigateHome, onLogout }) {
     totalItems: totalReviews,
   } = usePagination(reviews, 6, []);
 
-  const normalizedCourseSearch = courseSearch.trim().toLowerCase();
-  const filteredDashboardCourses = normalizedCourseSearch
-    ? coursesList.filter(
-        (c) =>
-          c.name.toLowerCase().includes(normalizedCourseSearch) ||
-          c.code.toLowerCase().includes(normalizedCourseSearch)
-      )
-    : coursesList;
-  const filteredDashboardActivity = normalizedCourseSearch
-    ? attendanceHistory.filter((item) =>
-        item.course.toLowerCase().includes(normalizedCourseSearch)
-      )
-    : attendanceHistory.slice(0, 5);
+  const executeDashboardSearch = async (nextQuery) => {
+    const trimmed = String(nextQuery || '').trim();
+    if (!trimmed) {
+      setSearchCourseResults(null);
+      setSearchActivityResults(null);
+      setAppliedCourseSearch('');
+      setCourseSearchError('');
+      return;
+    }
+    setSearchingCourses(true);
+    setCourseSearchError('');
+    try {
+      const [dbCourses, dbRecords] = await Promise.all([
+        coursesApi.getAll({ search: trimmed }),
+        attendanceApi.getAll({ studentId, search: trimmed }),
+      ]);
+      const coursesByCode = new Map(
+        coursesList.map((c) => [String(c.code || '').trim().toUpperCase(), c])
+      );
+      const matchedCourses = (Array.isArray(dbCourses) ? dbCourses : [])
+        .map((c) => String(c.code || '').trim().toUpperCase())
+        .filter((code) => enrolledCourseSet.has(code))
+        .map((code) => coursesByCode.get(code))
+        .filter(Boolean);
+      const matchedActivity = (Array.isArray(dbRecords) ? dbRecords : [])
+        .filter((r) => enrolledCourseSet.has(String(r.courseCode || '').trim().toUpperCase()))
+        .map((r) => ({
+          course: r.courseCode,
+          date: r.checkedInAt ? new Date(r.checkedInAt).toLocaleDateString('en-GB') : 'Today',
+          session: r.verificationMethod || 'QR Scan',
+          status: r.status || 'Present',
+        }));
+      setSearchCourseResults(matchedCourses);
+      setSearchActivityResults(matchedActivity);
+      setAppliedCourseSearch(trimmed);
+    } catch (error) {
+      setCourseSearchError(error?.message || 'Failed to search courses.');
+    } finally {
+      setSearchingCourses(false);
+    }
+  };
+
+  const filteredDashboardCourses = searchCourseResults !== null ? searchCourseResults : coursesList;
+  const filteredDashboardActivity =
+    searchActivityResults !== null ? searchActivityResults : attendanceHistory.slice(0, 5);
 
   return (
     <div
@@ -974,7 +1011,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
               <div className="sd-search-bar-card">
                 <div className="sd-search-field-wrap">
                   <label htmlFor="dashboardCourseSearch" className="sd-search-label">Search Courses</label>
-                  <div className="sd-search-input-row">
+                  <form
+                    className="sd-search-input-row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      executeDashboardSearch(courseSearch);
+                    }}
+                  >
                     <input
                       id="dashboardCourseSearch"
                       type="text"
@@ -987,12 +1030,23 @@ export default function Profile({ onNavigateHome, onLogout }) {
                       <button
                         type="button"
                         className="sd-search-clear-btn"
-                        onClick={() => setCourseSearch('')}
+                        onClick={() => {
+                          setCourseSearch('');
+                          if (appliedCourseSearch) executeDashboardSearch('');
+                        }}
                       >
                         Clear
                       </button>
                     )}
-                  </div>
+                    <button
+                      type="submit"
+                      className="sd-search-submit-btn"
+                      disabled={searchingCourses}
+                    >
+                      {searchingCourses ? 'Searching...' : 'Search'}
+                    </button>
+                  </form>
+                  {courseSearchError && <p className="sd-search-empty-note">{courseSearchError}</p>}
                 </div>
                 <span className="sd-search-result-count">
                   {filteredDashboardCourses.length} of {coursesList.length} courses
@@ -1007,7 +1061,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   </div>
                   <div className="sd-recent-list">
                     {filteredDashboardActivity.length === 0 ? (
-                      <p className="sd-search-empty-note">No attendance activity matches "{courseSearch}".</p>
+                      <p className="sd-search-empty-note">No attendance activity matches "{appliedCourseSearch}".</p>
                     ) : (
                       filteredDashboardActivity.map((item, i) => (
                         <div key={i} className="sd-recent-row">
@@ -1039,7 +1093,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                         </button>
                       </div>
                     ) : filteredDashboardCourses.length === 0 ? (
-                      <p className="sd-search-empty-note">No courses match &quot;{courseSearch}&quot;.</p>
+                      <p className="sd-search-empty-note">No courses match &quot;{appliedCourseSearch}&quot;.</p>
                     ) : (
                       filteredDashboardCourses.map((c) => (
                         <div key={c.code} className="sd-mini-course-row">

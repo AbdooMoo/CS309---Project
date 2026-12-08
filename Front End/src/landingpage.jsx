@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, getHomePathForRole } from './context/AuthContext';
-import { sessionsApi, attendanceApi } from './services/api';
+import { coursesApi, sessionsApi, attendanceApi } from './services/api';
 import SignOutConfirmModal from './components/SignOutConfirmModal';
 import {
   ArrowDown,
@@ -153,6 +153,10 @@ function LandingPage() {
   const navigate = useNavigate();
   const [selectedCourses, setSelectedCourses] = useState([]);
   const [courseSearch, setCourseSearch] = useState('');
+  const [appliedCourseSearch, setAppliedCourseSearch] = useState('');
+  const [searchedCourses, setSearchedCourses] = useState(null);
+  const [searchingCourses, setSearchingCourses] = useState(false);
+  const [courseSearchError, setCourseSearchError] = useState('');
   const [reportPreviewOpen, setReportPreviewOpen] = useState(false);
   const [heroSession, setHeroSession] = useState({ code: 'CS 301', name: 'WEB BASICS', checkedIn: 0 });
   const [previewSeconds, setPreviewSeconds] = useState(15);
@@ -237,14 +241,43 @@ function LandingPage() {
 
   const formatTime = (seconds) => `00:${String(seconds).padStart(2, '0')}`;
   const canOpenPortal = (role) => !user || user.role === role;
-  const normalizedCourseSearch = courseSearch.trim().toLowerCase();
-  const filteredCourses = normalizedCourseSearch
-    ? demoCourses.filter(
-        (course) =>
-          course.name.toLowerCase().includes(normalizedCourseSearch) ||
-          course.code.toLowerCase().includes(normalizedCourseSearch)
-      )
-    : demoCourses;
+  const executeCourseSearch = async (nextQuery) => {
+    const trimmed = String(nextQuery || '').trim();
+    if (!trimmed) {
+      setSearchedCourses(null);
+      setAppliedCourseSearch('');
+      setCourseSearchError('');
+      return;
+    }
+    setSearchingCourses(true);
+    setCourseSearchError('');
+    try {
+      const dbCourses = await coursesApi.getAll({ search: trimmed });
+      const list = Array.isArray(dbCourses) ? dbCourses : [];
+      const demoByCode = new Map(
+        demoCourses.map((c) => [String(c.code || '').replace(/\s+/g, '').toUpperCase(), c])
+      );
+      const mapped = list.map((c) => {
+        const normCode = String(c.code || '').replace(/\s+/g, '').toUpperCase();
+        const existing = demoByCode.get(normCode);
+        if (existing) return existing;
+        return {
+          id: c._id || normCode,
+          code: c.code,
+          name: c.name,
+          rate: '90%',
+        };
+      });
+      setSearchedCourses(mapped);
+      setAppliedCourseSearch(trimmed);
+    } catch (error) {
+      setCourseSearchError(error?.message || 'Failed to search courses.');
+    } finally {
+      setSearchingCourses(false);
+    }
+  };
+
+  const filteredCourses = searchedCourses !== null ? searchedCourses : demoCourses;
   const selectedDemoCourses = demoCourses.filter((course) => selectedCourses.includes(course.id));
 
   return (
@@ -424,27 +457,48 @@ function LandingPage() {
                 <div><span className="builder-overline">INTERACTIVE DEMO · SAMPLE COURSES</span><h3>Build a report</h3></div>
                 <span className="builder-counter">{selectedCourses.length} selected</span>
               </div>
-              <div className="builder-search">
-                <Search className="builder-search-icon" size={13} aria-hidden="true" />
-                <input
-                  type="text"
-                  className="builder-search-input"
-                  placeholder="Search by course name or code..."
-                  aria-label="Search courses by name or code"
-                  value={courseSearch}
-                  onChange={(event) => setCourseSearch(event.target.value)}
-                />
-                {courseSearch && (
-                  <button
-                    type="button"
-                    className="builder-search-clear"
-                    onClick={() => setCourseSearch('')}
-                    aria-label="Clear course search"
-                  >
-                    <X size={12} />
-                  </button>
-                )}
-              </div>
+              <form
+                className="builder-search-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  executeCourseSearch(courseSearch);
+                }}
+              >
+                <div className="builder-search">
+                  <Search className="builder-search-icon" size={13} aria-hidden="true" />
+                  <input
+                    type="text"
+                    className="builder-search-input"
+                    placeholder="Search by course name or code..."
+                    aria-label="Search courses by name or code"
+                    value={courseSearch}
+                    onChange={(event) => setCourseSearch(event.target.value)}
+                  />
+                  {courseSearch && (
+                    <button
+                      type="button"
+                      className="builder-search-clear"
+                      onClick={() => {
+                        setCourseSearch('');
+                        if (appliedCourseSearch) executeCourseSearch('');
+                      }}
+                      aria-label="Clear course search"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  className="button button-primary button-small builder-search-submit"
+                  disabled={searchingCourses}
+                >
+                  {searchingCourses ? '...' : 'Search'}
+                </button>
+              </form>
+              {courseSearchError && (
+                <div className="course-empty"><span>{courseSearchError}</span></div>
+              )}
               <div className="course-list">
                 {filteredCourses.length > 0 ? (
                   filteredCourses.map((course) => {
@@ -467,7 +521,7 @@ function LandingPage() {
                   })
                 ) : (
                   <div className="course-empty">
-                    <span>No courses match "{courseSearch.trim()}".</span>
+                    <span>No courses match "{appliedCourseSearch}".</span>
                   </div>
                 )}
               </div>

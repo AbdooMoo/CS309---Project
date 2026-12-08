@@ -542,6 +542,29 @@
   color: var(--gold-accent);
 }
 
+.sd-search-submit-btn {
+  padding: 0.6rem 1.1rem;
+  background: var(--wine-primary);
+  color: #ffffff;
+  border: 1px solid var(--wine-primary);
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.2s;
+  white-space: nowrap;
+}
+
+.sd-search-submit-btn:hover:not(:disabled) {
+  background: var(--wine-dark);
+  border-color: var(--wine-dark);
+}
+
+.sd-search-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .sd-search-result-count {
   font-size: 0.78rem;
   font-weight: 700;
