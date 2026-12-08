@@ -48,12 +48,11 @@ function DestinationPage({ onLogout }) {
   const { user } = useAuth();
   const { cartCodes, isInCart, toggleCartCourse, clearCart, cartBusyCode } = useCart();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const destination = destinations[location.pathname];
-  if (!destination) return <NotFoundPage onLogout={onLogout} />;
-  const Icon = destination.icon;
   const [allCourses, setAllCourses] = useState(FALLBACK_REPORT_COURSES);
+  const destination = destinations[location.pathname];
 
   useEffect(() => {
+    if (!destination) return;
     Promise.all([
       coursesApi.getAll().catch(() => []),
       sessionsApi.getAll().catch(() => []),
@@ -90,7 +89,10 @@ function DestinationPage({ onLogout }) {
         );
       }
     });
-  }, []);
+  }, [destination]);
+
+  if (!destination) return <NotFoundPage onLogout={onLogout} />;
+  const Icon = destination.icon;
 
   const toggleReportCourse = (course) => {
     toggleCartCourse(course);

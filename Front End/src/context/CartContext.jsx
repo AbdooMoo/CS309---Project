@@ -30,6 +30,10 @@ export function CartProvider({ children }) {
   const clientIdRef = useRef(getOrCreateClientId());
   const cartItemsRef = useRef(cartItems);
   cartItemsRef.current = cartItems;
+  const userReportCartRef = useRef(user?.reportCart);
+  userReportCartRef.current = user?.reportCart;
+  const updateUserRef = useRef(updateUser);
+  updateUserRef.current = updateUser;
 
   const userId = user?._id && /^[a-f\d]{24}$/i.test(String(user._id)) ? String(user._id) : '';
   const userEmail = user?.email ? String(user.email).toLowerCase().trim() : '';
@@ -49,10 +53,15 @@ export function CartProvider({ children }) {
       setCartItems(items);
       if (userId || userEmail) {
         const codes = items.map((item) => normalizeCartCode(item.courseCode)).filter(Boolean);
-        updateUser({ reportCart: codes });
+        const prevCodes = Array.isArray(userReportCartRef.current)
+          ? userReportCartRef.current.map(normalizeCartCode).filter(Boolean)
+          : [];
+        if (JSON.stringify(prevCodes) !== JSON.stringify(codes)) {
+          updateUserRef.current({ reportCart: codes });
+        }
       }
     },
-    [userId, userEmail, updateUser]
+    [userId, userEmail]
   );
 
   const refreshCart = useCallback(async () => {

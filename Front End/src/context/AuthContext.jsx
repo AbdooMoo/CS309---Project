@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
 const STORAGE_KEY = 'unitrack_user';
 
@@ -22,25 +22,25 @@ export function getHomePathForRole(role) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readStoredUser);
 
-  const login = (userData) => {
+  const login = useCallback((userData) => {
     setUser(userData);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(userData));
     } catch {
       return;
     }
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     setUser(null);
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
       return;
     }
-  };
+  }, []);
 
-  const updateUser = (updatedData) => {
+  const updateUser = useCallback((updatedData) => {
     setUser((prev) => {
       const next = { ...prev, ...updatedData };
       try {
@@ -50,10 +50,15 @@ export function AuthProvider({ children }) {
       }
       return next;
     });
-  };
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, login, logout, updateUser }),
+    [user, login, logout, updateUser]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, updateUser }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );
