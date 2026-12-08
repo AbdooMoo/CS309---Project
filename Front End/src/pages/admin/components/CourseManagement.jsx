@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { coursesApi } from '../../../services/api';
 import ConfirmationModal from './ConfirmationModal';
+import Pagination, { usePagination } from '../../../components/Pagination';
 import { formatDate, matchesSearch, normalizeText } from '../utils/adminHelpers';
 
 const EMPTY_COURSE = {
@@ -79,6 +80,13 @@ export default function CourseManagement({
       );
     });
   }, [courses, departmentFilter, searchQuery]);
+
+  const {
+    currentPage,
+    setCurrentPage,
+    paginatedItems: paginatedCourses,
+    totalItems: totalCoursesCount,
+  } = usePagination(filteredCourses, 10, [departmentFilter, searchQuery]);
 
   const courseSessions = useMemo(() => {
     if (!selectedCourse) return [];
@@ -394,7 +402,7 @@ export default function CourseManagement({
                 </tr>
               </thead>
               <tbody>
-                {filteredCourses.map((c) => (
+                {paginatedCourses.map((c) => (
                   <tr key={c._id}>
                     <td>
                       <span className="admin-code-pill">{c.code}</span>
@@ -468,6 +476,13 @@ export default function CourseManagement({
             </table>
           </div>
         )}
+        <Pagination
+          currentPage={currentPage}
+          totalItems={totalCoursesCount}
+          itemsPerPage={10}
+          onPageChange={setCurrentPage}
+          itemLabel="courses"
+        />
       </section>
 
       {selectedCourse && (

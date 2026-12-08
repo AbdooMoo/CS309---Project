@@ -193,10 +193,21 @@ export const attendanceApi = {
 };
 
 export const reviewsApi = {
-  getAll: () => apiRequest('/reviews'),
+  getAll: (params = {}) => {
+    const query = new URLSearchParams();
+    if (params.includeAll) query.set('includeAll', 'true');
+    if (params.status) query.set('status', params.status);
+    const qs = query.toString();
+    return apiRequest(`/reviews${qs ? `?${qs}` : ''}`);
+  },
   create: (payload) =>
     apiRequest('/reviews', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateStatus: (id, payload) =>
+    apiRequest(`/reviews/${id}/status`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     }),
   remove: (id) =>

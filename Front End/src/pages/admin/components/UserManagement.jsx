@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { usersApi } from '../../../services/api';
 import ConfirmationModal from './ConfirmationModal';
+import Pagination, { usePagination } from '../../../components/Pagination';
 import {
   getInitials,
   formatRoleLabel,
@@ -112,6 +113,13 @@ export default function UserManagement({
       );
     });
   }, [users, roleFilter, searchQuery]);
+
+  const {
+    currentPage,
+    setCurrentPage,
+    paginatedItems: paginatedUsers,
+    totalItems: totalUsersCount,
+  } = usePagination(filteredUsers, 10, [roleFilter, searchQuery]);
 
   const instructorCourses = useMemo(() => {
     if (!selectedUser || normalizeText(selectedUser.role) !== 'instructor') {
@@ -561,7 +569,7 @@ export default function UserManagement({
                 </tr>
               </thead>
               <tbody>
-                {filteredUsers.map((u) => (
+                {paginatedUsers.map((u) => (
                   <tr key={u._id}>
                     <td>
                       <div className="admin-user-cell">
@@ -646,6 +654,13 @@ export default function UserManagement({
             </table>
           </div>
         )}
+        <Pagination
+          currentPage={currentPage}
+          totalItems={totalUsersCount}
+          itemsPerPage={10}
+          onPageChange={setCurrentPage}
+          itemLabel="users"
+        />
       </section>
 
       {selectedUser && (

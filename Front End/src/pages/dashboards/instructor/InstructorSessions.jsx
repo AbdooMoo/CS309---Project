@@ -1,10 +1,17 @@
 import React, { useState } from 'react';
+import Pagination, { usePagination } from '../../../components/Pagination';
 
 export default function InstructorSessions({ sessions, courses, onStartSession, onOpenSession }) {
   const [courseFilter, setCourseFilter] = useState('All');
   const visibleSessions = sessions.filter((session) => (
     courseFilter === 'All' || session.courseCode === courseFilter
   ));
+  const {
+    currentPage,
+    setCurrentPage,
+    paginatedItems: paginatedSessions,
+    totalItems,
+  } = usePagination(visibleSessions, 6, [courseFilter]);
 
   return (
     <section className="view-section">
@@ -27,7 +34,7 @@ export default function InstructorSessions({ sessions, courses, onStartSession, 
       </div>
 
       <div className="session-list">
-        {visibleSessions.map((session) => (
+        {paginatedSessions.map((session) => (
           <article className="session-row" key={session.id}>
             <div className="session-date">
               <span>{session.date}</span>
@@ -67,6 +74,13 @@ export default function InstructorSessions({ sessions, courses, onStartSession, 
         ))}
         {visibleSessions.length === 0 && <p className="empty-state">No sessions for this course.</p>}
       </div>
+      <Pagination
+        currentPage={currentPage}
+        totalItems={totalItems}
+        itemsPerPage={6}
+        onPageChange={setCurrentPage}
+        itemLabel="sessions"
+      />
     </section>
   );
 }

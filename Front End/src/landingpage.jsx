@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, getHomePathForRole } from './context/AuthContext';
-import { coursesApi, sessionsApi, attendanceApi, usersApi, reviewsApi } from './services/api';
-import LogOutConfirmModal from './pages/dashboards/instructor/modals/LogOutConfirmModal';
+import { sessionsApi, attendanceApi } from './services/api';
+import SignOutConfirmModal from './components/SignOutConfirmModal';
 import {
   ArrowDown,
   ArrowRight,
@@ -26,14 +26,17 @@ import {
 } from 'lucide-react';
 import './landingpage.css';
 
-const courses = [
+const demoCourses = [
   { id: 'cs301', code: 'CS 301', name: 'Web Basics', sessions: 24, rate: '94%' },
   { id: 'cs305', code: 'CS 305', name: 'Data Structures', sessions: 18, rate: '91%' },
   { id: 'cs307', code: 'CS 307', name: 'Database Systems', sessions: 21, rate: '89%' },
+  { id: 'cs309', code: 'CS 309', name: 'Software Engineering', sessions: 20, rate: '92%' },
+  { id: 'math204', code: 'MATH 204', name: 'Linear Algebra', sessions: 16, rate: '87%' },
 ];
 
 const portals = [
   {
+    role: 'student',
     title: 'Student portal',
     description: 'Check in with a QR code, review your attendance, and keep your digital student ID close.',
     link: '/student-dashboard',
@@ -42,6 +45,7 @@ const portals = [
     tone: 'rose',
   },
   {
+    role: 'instructor',
     title: 'Instructor portal',
     description: 'Start attendance windows, share expiring QR codes, and follow check-ins as they happen.',
     link: '/instructor-dashboard',
@@ -50,6 +54,7 @@ const portals = [
     tone: 'gold',
   },
   {
+    role: 'admin',
     title: 'Admin portal',
     description: 'See department-wide attendance insights, manage courses, and review audit activity.',
     link: '/admin-dashboard',
@@ -84,18 +89,18 @@ const features = [
 
 const reviews = [
   {
-    quote: 'I was checked in before the lecture even started. No more passing a sheet down the row.',
-    name: 'Mariam H.',
+    quote: 'Scanning the QR code takes two seconds as I walk into the hall—no more waiting for a paper sheet to reach the back row.',
+    name: 'Mariam Hassan',
     course: 'Computer Science · Year 3',
   },
   {
-    quote: 'The digital ID and attendance history make it so easy to keep track of every class.',
-    name: 'Omar A.',
+    quote: 'Having my digital student ID and attendance percentage in one place saves me from guessing how many labs I have left.',
+    name: 'Omar Abdelrahman',
     course: 'Mathematics · Year 2',
   },
   {
-    quote: 'Quick, simple, and I always know my attendance was actually recorded.',
-    name: 'Salma R.',
+    quote: 'Even in a packed auditorium, check-in is instant and I get immediate confirmation that my attendance was counted.',
+    name: 'Salma Reda',
     course: 'Physics · Year 4',
   },
 ];
@@ -148,10 +153,8 @@ function LandingPage() {
   const navigate = useNavigate();
   const [selectedCourses, setSelectedCourses] = useState([]);
   const [courseSearch, setCourseSearch] = useState('');
-  const [liveCourses, setLiveCourses] = useState(courses);
-  const [liveReviews, setLiveReviews] = useState(reviews);
+  const [reportPreviewOpen, setReportPreviewOpen] = useState(false);
   const [heroSession, setHeroSession] = useState({ code: 'CS 301', name: 'WEB BASICS', checkedIn: 0 });
-  const [avgRating, setAvgRating] = useState('4.9');
   const [previewSeconds, setPreviewSeconds] = useState(15);
   const [demoOpen, setDemoOpen] = useState(false);
   const [demoSeconds, setDemoSeconds] = useState(60);
@@ -163,40 +166,12 @@ function LandingPage() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      coursesApi.getAll().catch(() => []),
       sessionsApi.getAll().catch(() => []),
       attendanceApi.getAll().catch(() => []),
-      usersApi.getAll().catch(() => []),
-      reviewsApi.getAll().catch(() => []),
-    ]).then(([dbCourses, dbSessions, dbRecords, dbUsers, dbReviews]) => {
+    ]).then(([dbSessions, dbRecords]) => {
       if (!active) return;
       const sessionsArr = Array.isArray(dbSessions) ? dbSessions : [];
       const recordsArr = Array.isArray(dbRecords) ? dbRecords : [];
-      const studentCount = Array.isArray(dbUsers)
-        ? dbUsers.filter((u) => u.role === 'student').length
-        : 0;
-
-      if (Array.isArray(dbCourses) && dbCourses.length > 0) {
-        setLiveCourses(
-          dbCourses.map((c) => {
-            const cSessions = sessionsArr.filter((s) => s.courseCode === c.code);
-            const cRecords = recordsArr.filter(
-              (r) => r.courseCode === c.code && (r.status === 'Present' || r.status === 'Late')
-            );
-            const denom = cSessions.length * Math.max(1, studentCount);
-            const pct = cSessions.length > 0 && studentCount > 0
-              ? Math.min(100, Math.round((cRecords.length / denom) * 100))
-              : 0;
-            return {
-              id: c.code,
-              code: c.code,
-              name: c.name,
-              sessions: cSessions.length,
-              rate: `${pct}%`,
-            };
-          })
-        );
-      }
 
       const activeSess = sessionsArr.find((s) => s.status === 'Live') || sessionsArr[0];
       if (activeSess) {
@@ -208,17 +183,6 @@ function LandingPage() {
         });
       } else {
         setHeroSession((prev) => ({ ...prev, checkedIn: recordsArr.length }));
-      }
-
-      if (Array.isArray(dbReviews) && dbReviews.length > 0) {
-        const mappedReviews = dbReviews.slice(0, 3).map((r) => ({
-          quote: r.comment,
-          name: r.author || 'Student',
-          course: r.course,
-        }));
-        setLiveReviews(mappedReviews);
-        const avg = dbReviews.reduce((s, r) => s + (Number(r.rating) || 5), 0) / dbReviews.length;
-        setAvgRating(avg.toFixed(1));
       }
     });
     return () => {
@@ -255,9 +219,13 @@ function LandingPage() {
   }, [showLogoutConfirm]);
 
   const toggleCourse = (id) => {
-    setSelectedCourses((current) =>
-      current.includes(id) ? current.filter((courseId) => courseId !== id) : [...current, id]
-    );
+    setSelectedCourses((current) => {
+      const next = current.includes(id)
+        ? current.filter((courseId) => courseId !== id)
+        : [...current, id];
+      if (next.length === 0) setReportPreviewOpen(false);
+      return next;
+    });
   };
 
   const startDemo = () => {
@@ -268,15 +236,16 @@ function LandingPage() {
   };
 
   const formatTime = (seconds) => `00:${String(seconds).padStart(2, '0')}`;
-  const reportState = { selectedCourses };
+  const canOpenPortal = (role) => !user || user.role === role;
   const normalizedCourseSearch = courseSearch.trim().toLowerCase();
   const filteredCourses = normalizedCourseSearch
-    ? liveCourses.filter(
+    ? demoCourses.filter(
         (course) =>
           course.name.toLowerCase().includes(normalizedCourseSearch) ||
           course.code.toLowerCase().includes(normalizedCourseSearch)
       )
-    : liveCourses;
+    : demoCourses;
+  const selectedDemoCourses = demoCourses.filter((course) => selectedCourses.includes(course.id));
 
   return (
     <div className="landing-page">
@@ -398,14 +367,26 @@ function LandingPage() {
               <p>Choose your destination and explore UniTrack without signing in first.</p>
             </div>
             <div className="portal-grid">
-              {portals.map((portal, index) => (
-                <article className={`portal-card portal-${portal.tone}`} key={portal.link}>
-                  <div className="portal-card-top"><span className="portal-icon"><portal.icon size={22} /></span><span className="portal-number">0{index + 1}</span></div>
-                  <h3>{portal.title}</h3>
-                  <p>{portal.description}</p>
-                  <Link to={portal.link} className="text-link">{portal.action}<ArrowRight size={16} /></Link>
-                </article>
-              ))}
+              {portals.map((portal, index) => {
+                const allowed = canOpenPortal(portal.role);
+                return (
+                  <article
+                    className={`portal-card portal-${portal.tone}${allowed ? '' : ' portal-card-locked'}`}
+                    key={portal.link}
+                  >
+                    <div className="portal-card-top"><span className="portal-icon"><portal.icon size={22} /></span><span className="portal-number">0{index + 1}</span></div>
+                    <h3>{portal.title}</h3>
+                    <p>{portal.description}</p>
+                    {allowed ? (
+                      <Link to={portal.link} className="text-link">{portal.action}<ArrowRight size={16} /></Link>
+                    ) : (
+                      <span className="text-link portal-link-locked" aria-disabled="true">
+                        {portal.action}<ArrowRight size={16} />
+                      </span>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -435,16 +416,16 @@ function LandingPage() {
             <div className="report-intro">
               <span className="section-kicker">THE COURSE REPORT BUILDER</span>
               <h2>All your classes.<br /><em>One clear picture.</em></h2>
-              <p>Pick the courses you want to review. UniTrack brings attendance records together in one combined report.</p>
-              <div className="report-assurance"><ShieldCheck size={17} /> Clear, exportable, ready to share</div>
+              <p>Try adding sample courses below to see how UniTrack combines attendance records into one report.</p>
+              <div className="report-assurance"><ShieldCheck size={15} /> Sample preview only · nothing saved to database</div>
             </div>
             <div className="report-builder-card">
               <div className="builder-header">
-                <div><span className="builder-overline">FACULTY OF SCIENCE</span><h3>Build a report</h3></div>
+                <div><span className="builder-overline">INTERACTIVE DEMO · SAMPLE COURSES</span><h3>Build a report</h3></div>
                 <span className="builder-counter">{selectedCourses.length} selected</span>
               </div>
               <div className="builder-search">
-                <Search className="builder-search-icon" size={15} aria-hidden="true" />
+                <Search className="builder-search-icon" size={13} aria-hidden="true" />
                 <input
                   type="text"
                   className="builder-search-input"
@@ -460,7 +441,7 @@ function LandingPage() {
                     onClick={() => setCourseSearch('')}
                     aria-label="Clear course search"
                   >
-                    <X size={14} />
+                    <X size={12} />
                   </button>
                 )}
               </div>
@@ -470,7 +451,7 @@ function LandingPage() {
                     const selected = selectedCourses.includes(course.id);
                     return (
                       <div className={`course-row${selected ? ' course-selected' : ''}`} key={course.id}>
-                        <div className="course-symbol"><BookOpen size={17} /></div>
+                        <div className="course-symbol"><BookOpen size={13} /></div>
                         <div className="course-row-copy"><strong>{course.code}</strong><span>{course.name}</span></div>
                         <div className="course-stat"><strong>{course.rate}</strong><span>attendance</span></div>
                         <button
@@ -479,7 +460,7 @@ function LandingPage() {
                           onClick={() => toggleCourse(course.id)}
                           aria-pressed={selected}
                         >
-                          {selected ? <><Check size={14} /> Added</> : 'Add to report'}
+                          {selected ? <><Check size={12} /> Added</> : 'Add to report'}
                         </button>
                       </div>
                     );
@@ -491,19 +472,24 @@ function LandingPage() {
                 )}
               </div>
               <div className="builder-footer">
-                <span><span className="builder-dot" /> {selectedCourses.length ? 'Ready to combine your courses' : 'Select courses to get started'}</span>
-                <Link
+                <span><span className="builder-dot" /> {selectedCourses.length ? 'Sample selection ready to preview' : 'Click “Add to report” on any sample course'}</span>
+                <button
+                  type="button"
                   className={`button button-primary builder-submit${selectedCourses.length === 0 ? ' button-disabled' : ''}`}
-                  to="/reports-builder"
-                  state={reportState}
-                  aria-disabled={selectedCourses.length === 0}
-                  onClick={(event) => {
-                    if (selectedCourses.length === 0) event.preventDefault();
-                  }}
+                  disabled={selectedCourses.length === 0}
+                  onClick={() => setReportPreviewOpen(true)}
                 >
-                  Generate combined report <ArrowRight size={15} />
-                </Link>
+                  Preview sample report <ArrowRight size={15} />
+                </button>
               </div>
+              {reportPreviewOpen && selectedDemoCourses.length > 0 && (
+                <div className="demo-feedback success-feedback">
+                  <CheckCircle2 size={16} />
+                  <span>
+                    Demo preview ready for {selectedDemoCourses.map((c) => c.code).join(', ')} · local test only (not saved to database)
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </section>
@@ -560,10 +546,10 @@ function LandingPage() {
           <div className="content-width">
             <div className="review-heading-row">
               <div className="section-heading"><span className="section-kicker">BETTER CLASSROOM ROUTINES</span><h2>Students say it best.</h2></div>
-              <div className="review-rating"><span aria-label="5 out of 5 stars">★★★★★</span><strong>{avgRating} / 5</strong><small>Student experience</small></div>
+              <div className="review-rating"><span aria-label="5 out of 5 stars">★★★★★</span><strong>4.9 / 5</strong><small>Student experience</small></div>
             </div>
             <div className="review-grid">
-              {liveReviews.map((review, index) => (
+              {reviews.map((review, index) => (
                 <article className="review-card" key={`${review.name}-${index}`}>
                   <div className="review-stars" aria-label="5 out of 5 stars">★★★★★</div>
                   <blockquote>“{review.quote}”</blockquote>
@@ -598,24 +584,44 @@ function LandingPage() {
         <div className="content-width footer-main">
           <div className="footer-brand"><Brand light /><p>A smarter attendance experience<br />for the Faculty of Science.</p></div>
           <div className="footer-links">
-            <div><span>EXPLORE</span><Link to="/login">Sign in</Link><Link to="/register">Sign up</Link><Link to="/student-dashboard">Student portal</Link></div>
-            <div><span>MORE</span><Link to="/instructor-dashboard">Instructor portal</Link><Link to="/admin-dashboard">Admin portal</Link><Link to="/reports-builder" state={reportState}>Report builder</Link></div>
+            <div>
+              <span>EXPLORE</span>
+              <Link to="/login">Sign in</Link>
+              <Link to="/register">Sign up</Link>
+              {canOpenPortal('student') ? (
+                <Link to="/student-dashboard">Student portal</Link>
+              ) : (
+                <span className="footer-link-disabled" aria-disabled="true">Student portal</span>
+              )}
+            </div>
+            <div>
+              <span>MORE</span>
+              {canOpenPortal('instructor') ? (
+                <Link to="/instructor-dashboard">Instructor portal</Link>
+              ) : (
+                <span className="footer-link-disabled" aria-disabled="true">Instructor portal</span>
+              )}
+              {canOpenPortal('admin') ? (
+                <Link to="/admin-dashboard">Admin portal</Link>
+              ) : (
+                <span className="footer-link-disabled" aria-disabled="true">Admin portal</span>
+              )}
+              <Link to="/reports-builder">Report builder</Link>
+            </div>
           </div>
         </div>
         <div className="content-width footer-bottom"><span>© {new Date().getFullYear()} UniTrack · Faculty of Science</span><span>Built for a better class day <span className="footer-heart">✦</span></span></div>
       </footer>
 
-      {showLogoutConfirm && (
-        <LogOutConfirmModal
-          description="Are you sure you want to leave your account?"
-          onCancel={() => setShowLogoutConfirm(false)}
-          onConfirm={() => {
-            setShowLogoutConfirm(false);
-            logout();
-            navigate('/');
-          }}
-        />
-      )}
+      <SignOutConfirmModal
+        open={showLogoutConfirm}
+        onCancel={() => setShowLogoutConfirm(false)}
+        onConfirm={() => {
+          setShowLogoutConfirm(false);
+          logout();
+          navigate('/');
+        }}
+      />
     </div>
   );
 }

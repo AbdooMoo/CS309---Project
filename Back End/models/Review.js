@@ -37,6 +37,11 @@ const reviewSchema = new mongoose.Schema(
       type: String,
       default: () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
     },
+    status: {
+      type: String,
+      enum: ['Pending Approval', 'Approved', 'Rejected'],
+      default: 'Pending Approval',
+    },
   },
   { timestamps: true }
 );

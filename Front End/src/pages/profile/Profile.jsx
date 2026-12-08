@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { authApi, coursesApi, sessionsApi, attendanceApi, reviewsApi, usersApi } from '../../services/api';
+import SignOutConfirmModal from '../../components/SignOutConfirmModal';
+import Pagination, { usePagination } from '../../components/Pagination';
 import './Profile.css';
 
 const COURSES_DATA = [
@@ -205,10 +207,12 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const [userComment, setUserComment] = useState('');
   const [reviews, setReviews] = useState([]);
   const [reviewFeedback, setReviewFeedback] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [allMarkedRead, setAllMarkedRead] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [settingsForm, setSettingsForm] = useState({ emailNotif: true, sessionAlerts: true, darkMode: false, language: 'English' });
   const [profileForm, setProfileForm] = useState({
     fullName: user?.fullName || '',
@@ -407,7 +411,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
       setNotifications([...liveNotifs, ...recordNotifs]);
 
       if (Array.isArray(dbReviews)) {
-        setReviews(dbReviews);
+        setReviews(dbReviews.filter((r) => r.status === 'Approved'));
       }
     } catch {
       return;
@@ -647,10 +651,11 @@ export default function Profile({ onNavigateHome, onLogout }) {
   };
 
   const submitReview = async () => {
-    if (!userRating || !userComment.trim()) return;
+    if (!userRating || !userComment.trim() || submittingReview) return;
     setReviewFeedback('');
+    setSubmittingReview(true);
     try {
-      const created = await reviewsApi.create({
+      await reviewsApi.create({
         course: reviewCourse,
         session: 'Latest Session',
         rating: userRating,
@@ -658,24 +663,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
         author: `${studentName} (${studentId})`,
         studentId,
       });
-      setReviews((prev) => [created, ...prev]);
       setUserRating(0);
       setUserComment('');
-      setReviewFeedback('Review submitted and saved.');
-    } catch {
-      setReviews((prev) => [
-        {
-          course: reviewCourse,
-          session: 'Latest Session',
-          rating: userRating,
-          comment: userComment.trim(),
-          date: 'Today',
-          author: `${studentName} (${studentId})`,
-        },
-        ...prev,
-      ]);
-      setUserRating(0);
-      setUserComment('');
+      setReviewFeedback('Review submitted! It is pending admin approval before appearing publicly.');
+    } catch (error) {
+      setReviewFeedback(error?.message || 'Failed to submit review. Please try again.');
+    } finally {
+      setSubmittingReview(false);
     }
   };
 
@@ -719,6 +713,34 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const filteredHistory = effectiveFilterCourse === 'all'
     ? attendanceHistory
     : attendanceHistory.filter((r) => r.course.includes(effectiveFilterCourse));
+
+  const {
+    currentPage: catalogPage,
+    setCurrentPage: setCatalogPage,
+    paginatedItems: paginatedCatalogCourses,
+    totalItems: totalCatalogCourses,
+  } = usePagination(catalogCourses, 6, []);
+
+  const {
+    currentPage: historyPage,
+    setCurrentPage: setHistoryPage,
+    paginatedItems: paginatedHistory,
+    totalItems: totalHistoryItems,
+  } = usePagination(filteredHistory, 8, [effectiveFilterCourse]);
+
+  const {
+    currentPage: notifPage,
+    setCurrentPage: setNotifPage,
+    paginatedItems: paginatedNotifications,
+    totalItems: totalNotifications,
+  } = usePagination(notifications, 8, []);
+
+  const {
+    currentPage: reviewsPage,
+    setCurrentPage: setReviewsPage,
+    paginatedItems: paginatedReviews,
+    totalItems: totalReviews,
+  } = usePagination(reviews, 6, []);
 
   const normalizedCourseSearch = courseSearch.trim().toLowerCase();
   const filteredDashboardCourses = normalizedCourseSearch
@@ -807,14 +829,14 @@ export default function Profile({ onNavigateHome, onLogout }) {
         <button
           type="button"
           className="sd-logout-btn"
-          onClick={() => { if (onLogout) onLogout(); else if (logout) logout(); }}
+          onClick={() => setShowLogoutConfirm(true)}
         >
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
             <polyline points="16 17 21 12 16 7" />
             <line x1="21" y1="12" x2="9" y2="12" />
           </svg>
-          {!sidebarCollapsed && <span>Logout</span>}
+          {!sidebarCollapsed && <span>Sign Out</span>}
         </button>
       </aside>
 
@@ -858,6 +880,18 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 <polyline points="9 22 9 12 15 12 15 22" />
               </svg>
               <span>Home</span>
+            </button>
+            <button
+              type="button"
+              className="sd-home-btn sd-signout-top-btn"
+              onClick={() => setShowLogoutConfirm(true)}
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span>Sign Out</span>
             </button>
           </div>
         </header>
@@ -1283,7 +1317,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   <p className="sd-search-empty-note">No courses are currently configured in the catalog.</p>
                 ) : (
                   <div className="sd-catalog-grid">
-                    {catalogCourses.map((course) => {
+                    {paginatedCatalogCourses.map((course) => {
                       const isEnrolled = enrolledCourseSet.has(String(course.code || '').trim().toUpperCase());
                       const isBusy = enrollBusyCode === course.code;
                       return (
@@ -1323,6 +1357,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
                     })}
                   </div>
                 )}
+                <Pagination
+                  currentPage={catalogPage}
+                  totalItems={totalCatalogCourses}
+                  itemsPerPage={6}
+                  onPageChange={setCatalogPage}
+                  itemLabel="courses"
+                />
               </div>
             </div>
           )}
@@ -1385,7 +1426,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                         </td>
                       </tr>
                     ) : (
-                      filteredHistory.map((row, i) => (
+                      paginatedHistory.map((row, i) => (
                         <tr key={i}>
                           <td>{row.course}</td>
                           <td>{row.date}</td>
@@ -1401,6 +1442,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   </tbody>
                 </table>
               </div>
+              <Pagination
+                currentPage={historyPage}
+                totalItems={totalHistoryItems}
+                itemsPerPage={8}
+                onPageChange={setHistoryPage}
+                itemLabel="records"
+              />
             </div>
           )}
 
@@ -1575,7 +1623,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 {notifications.length === 0 ? (
                   <p className="sd-search-empty-note">No notifications yet. Live sessions and check-ins will appear here.</p>
                 ) : (
-                  notifications.map((n, i) => (
+                  paginatedNotifications.map((n, i) => (
                     <div key={i} className={`sd-notif-item ${!n.read ? 'notif-unread' : ''}`}>
                       <div className={`sd-notif-dot notif-type-${n.type}`}></div>
                       <div className="sd-notif-body">
@@ -1588,6 +1636,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   ))
                 )}
               </div>
+              <Pagination
+                currentPage={notifPage}
+                totalItems={totalNotifications}
+                itemsPerPage={8}
+                onPageChange={setNotifPage}
+                itemLabel="notifications"
+              />
             </div>
           )}
 
@@ -1632,13 +1687,18 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   rows={4}
                 />
                 {reviewFeedback && <p className="sd-profile-feedback">{reviewFeedback}</p>}
-                <button type="button" className="sd-submit-review-btn" onClick={submitReview}>
-                  Submit Review
+                <button
+                  type="button"
+                  className="sd-submit-review-btn"
+                  disabled={submittingReview}
+                  onClick={submitReview}
+                >
+                  {submittingReview ? 'Submitting...' : 'Submit Review'}
                 </button>
               </div>
 
               <div className="sd-reviews-list">
-                {reviews.map((r, i) => (
+                {paginatedReviews.map((r, i) => (
                   <div key={i} className="sd-review-card">
                     <div className="sd-review-top">
                       <div className="sd-review-meta">
@@ -1656,6 +1716,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   </div>
                 ))}
               </div>
+              <Pagination
+                currentPage={reviewsPage}
+                totalItems={totalReviews}
+                itemsPerPage={6}
+                onPageChange={setReviewsPage}
+                itemLabel="reviews"
+              />
             </div>
           )}
 
@@ -1787,7 +1854,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                   <button
                     type="button"
                     className="sd-danger-btn"
-                    onClick={() => { if (onLogout) onLogout(); else if (logout) logout(); }}
+                    onClick={() => setShowLogoutConfirm(true)}
                   >
                     Sign Out of All Devices
                   </button>
@@ -1800,6 +1867,16 @@ export default function Profile({ onNavigateHome, onLogout }) {
 
         </main>
       </div>
+
+      <SignOutConfirmModal
+        open={showLogoutConfirm}
+        onCancel={() => setShowLogoutConfirm(false)}
+        onConfirm={() => {
+          setShowLogoutConfirm(false);
+          if (onLogout) onLogout();
+          else if (logout) logout();
+        }}
+      />
     </div>
   );
 }
