@@ -1,6 +1,21 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, CalendarDays, ClipboardCheck, LogOut, Menu, MessageSquare, QrCode, User, Users, X } from 'lucide-react';
+import {
+  BookOpen,
+  CalendarDays,
+  ClipboardCheck,
+  GraduationCap,
+  Home,
+  LogOut,
+  Menu,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  User,
+  Users,
+  X,
+} from 'lucide-react';
 import './InstructorDashboard.css';
 import { useAuth } from '../../../context/AuthContext';
 import { coursesApi, sessionsApi, attendanceApi, usersApi, reviewsApi } from '../../../services/api';
@@ -22,14 +37,19 @@ import {
   INITIAL_RECORDS,
 } from './instructorData';
 
-const sections = [
+const mainSections = [
   { id: 'courses', label: 'Courses', Icon: BookOpen },
   { id: 'sessions', label: 'Sessions', Icon: CalendarDays },
   { id: 'students', label: 'Students', Icon: Users },
   { id: 'records', label: 'Records', Icon: ClipboardCheck },
   { id: 'reviews', label: 'Reviews', Icon: MessageSquare },
-  { id: 'profile', label: 'Profile', Icon: User },
 ];
+
+const accountSections = [
+  { id: 'profile', label: 'My Profile', Icon: User },
+];
+
+const sections = [...mainSections, ...accountSections];
 
 const headings = {
   courses: ['Teaching', 'My courses'],
@@ -128,6 +148,7 @@ function Brand() {
 export default function InstructorDashboard({ onLogout }) {
   const { user } = useAuth();
   const [activeSection, setActiveSection] = useState('courses');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [courses, setCourses] = useState([]);
   const [sessions, setSessions] = useState([]);
@@ -417,68 +438,76 @@ export default function InstructorDashboard({ onLogout }) {
     .join('');
 
   return (
-    <div className="instructor-page">
-      <header className="instructor-header">
-        <div className="header-inner instructor-header-inner">
-          <Brand />
+    <div className={`instructor-page instructor-shell${sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}>
+      {mobileMenuOpen && (
+        <div
+          className="instructor-sidebar-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        className={`instructor-sidebar${sidebarCollapsed ? ' is-collapsed' : ''}${mobileMenuOpen ? ' is-mobile-open' : ''}`}
+        aria-label="Instructor navigation"
+      >
+        <div className="instructor-sidebar-brand">
+          <div className="instructor-brand-crest">
+            <GraduationCap size={20} strokeWidth={2.2} />
+          </div>
+          {!sidebarCollapsed && (
+            <div className="instructor-brand-copy">
+              <span className="instructor-brand-title">UniTrack</span>
+              <span className="instructor-brand-sub">Instructor Portal</span>
+            </div>
+          )}
           <button
             type="button"
-            className="mobile-menu-toggle"
-            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            aria-expanded={mobileMenuOpen}
-            onClick={() => setMobileMenuOpen((open) => !open)}
+            className="instructor-collapse-btn"
+            onClick={() => setSidebarCollapsed((prev) => !prev)}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            {mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
+            {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
-          <nav className={`main-nav instructor-nav${mobileMenuOpen ? ' nav-open' : ''}`} aria-label="Instructor sections">
-            {sections.map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                className={activeSection === id ? 'active' : ''}
-                aria-current={activeSection === id ? 'page' : undefined}
-                onClick={() => {
-                  setActiveSection(id);
-                  setMobileMenuOpen(false);
-                }}
-              >
-                <Icon size={15} aria-hidden="true" />
-                {label}
-              </button>
-            ))}
-          </nav>
-          <div className="header-actions instructor-header-actions">
+          <button
+            type="button"
+            className="instructor-mobile-close-btn"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Close navigation drawer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <nav className="instructor-sidebar-nav" aria-label="Instructor sections">
+          {sections.map(({ id, label, Icon }) => (
             <button
+              key={id}
               type="button"
-              className="instructor-header-avatar-btn"
-              aria-label="Open instructor profile"
-              title={user?.fullName || 'Instructor Profile'}
+              className={`instructor-nav-link${activeSection === id ? ' is-active' : ''}`}
+              aria-current={activeSection === id ? 'page' : undefined}
+              title={sidebarCollapsed ? label : undefined}
               onClick={() => {
-                setActiveSection('profile');
+                setActiveSection(id);
                 setMobileMenuOpen(false);
               }}
             >
-              {user?.profilePicture ? (
-                <img src={user.profilePicture} alt={user.fullName || 'Instructor'} className="instructor-header-avatar-img" />
-              ) : (
-                <span>{initials || 'IN'}</span>
-              )}
+              <Icon size={18} className="instructor-nav-icon" aria-hidden="true" />
+              {!sidebarCollapsed && <span className="instructor-nav-text">{label}</span>}
             </button>
-            <button className="button button-primary button-small" type="button" onClick={() => startSession()}>
-              New session
-            </button>
-            <button
-              className="button button-quiet button-small sign-out-button"
-              type="button"
-              onClick={() => setShowLogout(true)}
-            >
-              <LogOut size={15} /> Sign out
-            </button>
-          </div>
-        </div>
-      </header>
+          ))}
+        </nav>
 
-      <main className="content-width instructor-main">
+        {!sidebarCollapsed && (
+          <div className="instructor-sidebar-footer">
+            <span>UniTrack Instructor Portal</span>
+            <small>Cairo University &bull; Fall 2026</small>
+          </div>
+        )}
+      </aside>
+
+      <div className="instructor-main-wrapper">
+        <main className="instructor-main">
         <div className="instructor-page-heading">
           <div>
             <p className="instructor-kicker">{eyebrow} <span>·</span> Fall 2026</p>
@@ -536,6 +565,7 @@ export default function InstructorDashboard({ onLogout }) {
         )}
         {activeSection === 'profile' && <InstructorProfile />}
       </main>
+      </div>
 
       {showNewSession && (
         <NewSessionModal
