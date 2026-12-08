@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useNavigate, useLocation, Link } from 'react-r
 import LandingPage from './landingpage';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
+import ResetPassword from './pages/auth/ResetPassword';
 import Profile from './pages/profile/Profile';
 import InstructorDashboard from './pages/dashboards/instructor/InstructorDashboard';
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -376,6 +377,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/reset-password" element={<ResetPassword />} />
         {Object.keys(destinations).map((path) => (
           <Route key={path} path={path} element={<DestinationPage onLogout={handleLogout} />} />
         ))}

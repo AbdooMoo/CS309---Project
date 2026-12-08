@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { validateEmail, validatePassword } from '../../utils/validation';
+import React, { useState, useEffect } from 'react';
+import { validateEmail, validatePasswordPolicy } from '../../utils/validation';
 import { authApi } from '../../services/api';
 import sciBuildingImg from '../../assets/SCI-CU.jpg';
 import './Register.css';
@@ -21,16 +21,17 @@ const ACADEMIC_YEAR_OPTIONS = [
   '3rd Year (Junior)',
   '4th Year (Senior)',
   'Postgraduate (Master\'s / PhD)',
-  'Department Staff / Teaching Assistant',
 ];
 
 export default function Register({ onNavigateToLogin, onRegisterVerified }) {
   const [formData, setFormData] = useState({
+    accountType: 'student',
     fullName: '',
     email: '',
     universityId: '',
     department: '',
     academicYear: '',
+    jobTitle: '',
     password: '',
     confirmPassword: '',
     agreeTerms: false,
@@ -45,6 +46,17 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
   const [feedback, setFeedback] = useState(null);
   const [verificationStep, setVerificationStep] = useState(false);
   const [verificationCode, setVerificationCode] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [pendingApproval, setPendingApproval] = useState(false);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => {
+      setResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -114,7 +126,7 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
         break;
 
       case 'academicYear':
-        if (!value) {
+        if (formData.accountType === 'student' && !value) {
           newErrors.academicYear = 'Please select your academic year.';
         } else {
           delete newErrors.academicYear;
@@ -122,7 +134,7 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
         break;
 
       case 'password': {
-        const passResult = validatePassword(value);
+        const passResult = validatePasswordPolicy(value);
         if (!passResult.isValid) {
           newErrors.password = passResult.error;
         } else {
@@ -203,11 +215,11 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
       newErrors.department = 'Please select your department.';
     }
 
-    if (!formData.academicYear) {
+    if (formData.accountType === 'student' && !formData.academicYear) {
       newErrors.academicYear = 'Please select your academic year.';
     }
 
-    const passResult = validatePassword(formData.password);
+    const passResult = validatePasswordPolicy(formData.password);
     if (!passResult.isValid) {
       newErrors.password = passResult.error;
     }
@@ -238,20 +250,21 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
     setFeedback(null);
 
     try {
-      const role = formData.academicYear.toLowerCase().includes('staff') ? 'instructor' : 'student';
       await authApi.register({
         fullName: formData.fullName,
         email: formData.email,
         universityId: formData.universityId,
         department: formData.department,
-        academicYear: formData.academicYear,
+        academicYear: formData.accountType === 'student' ? formData.academicYear : '',
+        jobTitle: formData.accountType === 'instructor' ? formData.jobTitle : '',
         password: formData.password,
-        role,
+        accountType: formData.accountType,
       });
       setVerificationStep(true);
+      setResendCooldown(60);
       setFeedback({
         type: 'success',
-        message: `We sent a 4-digit verification code to ${formData.email}. Please enter it below to activate your account.`,
+        message: `We sent a 6-digit verification code to ${formData.email}. Please enter it below to activate your account.`,
       });
     } catch (error) {
       setFeedback({
@@ -278,6 +291,14 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
         email: formData.email,
         code: verificationCode.trim(),
       });
+      if (data.pendingApproval) {
+        setPendingApproval(true);
+        setFeedback({
+          type: 'success',
+          message: data.message || 'Email verified! Your instructor account is pending Admin approval before you can sign in.',
+        });
+        return;
+      }
       setFeedback({
         type: 'success',
         message: 'Email verified successfully! Signing you in...',
@@ -296,6 +317,30 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
       });
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    if (resendCooldown > 0 || resendLoading) return;
+    setResendLoading(true);
+    setFeedback(null);
+    try {
+      const res = await authApi.resendVerification({ email: formData.email });
+      setResendCooldown(60);
+      setFeedback({
+        type: 'success',
+        message: res.message || `A new 6-digit verification code was sent to ${formData.email}.`,
+      });
+    } catch (error) {
+      if (error.data?.retryAfterSeconds) {
+        setResendCooldown(error.data.retryAfterSeconds);
+      }
+      setFeedback({
+        type: 'error',
+        message: error.message || 'Unable to resend verification code.',
+      });
+    } finally {
+      setResendLoading(false);
     }
   };
 
@@ -421,7 +466,22 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
               </div>
             )}
 
-            {verificationStep ? (
+            {pendingApproval ? (
+              <div className="register-form verify-card">
+                <p className="verify-hint" style={{ marginBottom: '1.25rem', lineHeight: 1.6 }}>
+                  Your email address <strong>{formData.email}</strong> has been verified. Because you registered as an{' '}
+                  <strong>Instructor</strong>, an administrator must approve your request before you can sign in.
+                </p>
+                <button
+                  type="button"
+                  className="submit-button"
+                  onClick={() => onNavigateToLogin && onNavigateToLogin()}
+                >
+                  <span>Back to Sign In</span>
+                  <span className="submit-arrow">&rarr;</span>
+                </button>
+              </div>
+            ) : verificationStep ? (
               <form className="register-form verify-card" onSubmit={handleVerifySubmit} noValidate>
                 <div className="input-field-group">
                   <label htmlFor="verify-code" className="field-label">
@@ -431,15 +491,16 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
                     <input
                       id="verify-code"
                       type="text"
+                      inputMode="numeric"
                       maxLength={6}
-                      placeholder="Enter 4-digit code"
+                      placeholder="Enter 6-digit code"
                       className="text-input verify-code-input"
                       value={verificationCode}
                       onChange={(e) => setVerificationCode(e.target.value)}
                     />
                   </div>
                   <span className="verify-hint">
-                    Please check your inbox at <strong>{formData.email}</strong> and enter the verification code.
+                    Please check your inbox at <strong>{formData.email}</strong> and enter the 6-digit verification code.
                   </span>
                 </div>
 
@@ -460,9 +521,78 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
                     </>
                   )}
                 </button>
+
+                <div style={{ marginTop: '0.85rem', textAlign: 'center' }}>
+                  <button
+                    type="button"
+                    className="inline-link-btn"
+                    disabled={resendCooldown > 0 || resendLoading}
+                    onClick={handleResendCode}
+                  >
+                    {resendLoading
+                      ? 'Sending new code...'
+                      : resendCooldown > 0
+                      ? `Resend code in ${resendCooldown}s`
+                      : 'Resend verification code'}
+                  </button>
+                </div>
               </form>
             ) : (
             <form className="register-form" onSubmit={handleSubmit} noValidate>
+              <div className="input-field-group">
+                <label className="field-label">ACCOUNT TYPE</label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <button
+                    type="button"
+                    className={`select-input ${formData.accountType === 'student' ? 'account-type-active' : ''}`}
+                    style={{
+                      textAlign: 'center',
+                      cursor: 'pointer',
+                      fontWeight: formData.accountType === 'student' ? 700 : 500,
+                      borderColor: formData.accountType === 'student' ? '#5A1828' : undefined,
+                      background: formData.accountType === 'student' ? 'rgba(90, 24, 40, 0.08)' : undefined,
+                      color: formData.accountType === 'student' ? '#5A1828' : undefined,
+                    }}
+                    onClick={() => {
+                      setFormData((prev) => ({ ...prev, accountType: 'student' }));
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.academicYear;
+                        return next;
+                      });
+                    }}
+                  >
+                    Student
+                  </button>
+                  <button
+                    type="button"
+                    className={`select-input ${formData.accountType === 'instructor' ? 'account-type-active' : ''}`}
+                    style={{
+                      textAlign: 'center',
+                      cursor: 'pointer',
+                      fontWeight: formData.accountType === 'instructor' ? 700 : 500,
+                      borderColor: formData.accountType === 'instructor' ? '#5A1828' : undefined,
+                      background: formData.accountType === 'instructor' ? 'rgba(90, 24, 40, 0.08)' : undefined,
+                      color: formData.accountType === 'instructor' ? '#5A1828' : undefined,
+                    }}
+                    onClick={() => {
+                      setFormData((prev) => ({ ...prev, accountType: 'instructor', academicYear: '' }));
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.academicYear;
+                        return next;
+                      });
+                    }}
+                  >
+                    Instructor — Request Access
+                  </button>
+                </div>
+                {formData.accountType === 'instructor' && (
+                  <span className="verify-hint" style={{ marginTop: '0.35rem', display: 'block' }}>
+                    Instructor accounts require administrator approval after email verification.
+                  </span>
+                )}
+              </div>
               <div className={`input-field-group ${errors.fullName ? 'has-error' : ''}`}>
                 <label htmlFor="reg-fullname" className="field-label">
                   FULL NAME
@@ -588,33 +718,52 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
                   )}
                 </div>
 
-                <div className={`input-field-group ${errors.academicYear ? 'has-error' : ''}`}>
-                  <label htmlFor="reg-academic-year" className="field-label">
-                    ACADEMIC YEAR
-                  </label>
-                  <div className="input-control-wrapper">
-                    <select
-                      id="reg-academic-year"
-                      name="academicYear"
-                      className="select-input"
-                      value={formData.academicYear}
-                      onChange={handleChange}
-                      onBlur={() => handleBlur('academicYear')}
-                    >
-                      <option value="">Select Year...</option>
-                      {ACADEMIC_YEAR_OPTIONS.map((yr) => (
-                        <option key={yr} value={yr}>
-                          {yr}
-                        </option>
-                      ))}
-                    </select>
+                {formData.accountType === 'student' ? (
+                  <div className={`input-field-group ${errors.academicYear ? 'has-error' : ''}`}>
+                    <label htmlFor="reg-academic-year" className="field-label">
+                      ACADEMIC YEAR
+                    </label>
+                    <div className="input-control-wrapper">
+                      <select
+                        id="reg-academic-year"
+                        name="academicYear"
+                        className="select-input"
+                        value={formData.academicYear}
+                        onChange={handleChange}
+                        onBlur={() => handleBlur('academicYear')}
+                      >
+                        <option value="">Select Year...</option>
+                        {ACADEMIC_YEAR_OPTIONS.map((yr) => (
+                          <option key={yr} value={yr}>
+                            {yr}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {errors.academicYear && (
+                      <span className="error-message" role="alert">
+                        {errors.academicYear}
+                      </span>
+                    )}
                   </div>
-                  {errors.academicYear && (
-                    <span className="error-message" role="alert">
-                      {errors.academicYear}
-                    </span>
-                  )}
-                </div>
+                ) : (
+                  <div className="input-field-group">
+                    <label htmlFor="reg-job-title" className="field-label">
+                      ACADEMIC TITLE (OPTIONAL)
+                    </label>
+                    <div className="input-control-wrapper">
+                      <input
+                        id="reg-job-title"
+                        type="text"
+                        name="jobTitle"
+                        placeholder="e.g. Assistant Professor"
+                        className="text-input"
+                        value={formData.jobTitle}
+                        onChange={handleChange}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="form-grid-row">

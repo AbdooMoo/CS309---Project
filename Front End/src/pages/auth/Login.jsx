@@ -17,6 +17,8 @@ export default function Login({ onNavigateToRegister, onLoginSuccess }) {
   const [forgotModalOpen, setForgotModalOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSubmitted, setForgotSubmitted] = useState(false);
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState('');
 
   const [secondsLeft, setSecondsLeft] = useState(161);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -104,7 +106,7 @@ export default function Login({ onNavigateToRegister, onLoginSuccess }) {
     setLoginFeedback(null);
 
     try {
-      const data = await authApi.login({ email, password });
+      const data = await authApi.login({ email, password, rememberMe });
       setLoginFeedback({
         type: 'success',
         message: `Welcome back, ${data.user.fullName || email.split('@')[0]}! Redirecting...`,
@@ -115,38 +117,10 @@ export default function Login({ onNavigateToRegister, onLoginSuccess }) {
         }, 600);
       }
     } catch (error) {
-      const cleanEmail = email.toLowerCase().trim();
-      const role = cleanEmail.includes('admin')
-        ? 'admin'
-        : cleanEmail.includes('dr.') || cleanEmail.includes('instructor')
-        ? 'instructor'
-        : 'student';
-      const namePart = cleanEmail.split('@')[0].replace(/[._-]/g, ' ');
-      const formattedName = namePart
-        .split(' ')
-        .filter(Boolean)
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ') || 'Student User';
-      const fallbackUser = {
-        _id: 'usr_' + Date.now(),
-        fullName: formattedName,
-        email: cleanEmail,
-        role,
-        universityId: '20231187',
-        department: 'Computer Science',
-        academicYear: '3rd Year (Junior)',
-        isVerified: true,
-        status: 'Active',
-      };
       setLoginFeedback({
-        type: 'success',
-        message: `Welcome back, ${formattedName}! Redirecting...`,
+        type: 'error',
+        message: error.message || 'Unable to sign in. Please check your credentials.',
       });
-      if (onLoginSuccess) {
-        setTimeout(() => {
-          onLoginSuccess(fallbackUser);
-        }, 600);
-      }
     } finally {
       setIsLoading(false);
     }
@@ -507,7 +481,7 @@ export default function Login({ onNavigateToRegister, onLoginSuccess }) {
                   </div>
                   <h4>Password reset email sent</h4>
                   <p>
-                    We sent a secure password reset link to <strong>{forgotEmail}</strong>. Please check your university inbox.
+                    If an account exists for <strong>{forgotEmail}</strong>, a password reset link has been sent. Please check your university inbox.
                   </p>
                   <button
                     type="button"
@@ -523,6 +497,11 @@ export default function Login({ onNavigateToRegister, onLoginSuccess }) {
                   <p className="modal-instructions">
                     Enter your university email address and we will send you a verification link to reset your account credentials.
                   </p>
+                  {forgotError && (
+                    <div className="feedback-alert error" style={{ marginTop: '0.75rem' }}>
+                      {forgotError}
+                    </div>
+                  )}
                   <div className="input-field-group" style={{ marginTop: '1rem' }}>
                     <label className="field-label">UNIVERSITY EMAIL</label>
                     <input
@@ -530,29 +509,47 @@ export default function Login({ onNavigateToRegister, onLoginSuccess }) {
                       className="text-input"
                       placeholder="you@university.edu"
                       value={forgotEmail}
-                      onChange={(e) => setForgotEmail(e.target.value)}
+                      onChange={(e) => {
+                        setForgotEmail(e.target.value);
+                        if (forgotError) setForgotError('');
+                      }}
                     />
                   </div>
                   <div className="modal-actions">
                     <button
                       type="button"
                       className="modal-cancel-btn"
-                      onClick={() => setForgotModalOpen(false)}
+                      onClick={() => {
+                        setForgotModalOpen(false);
+                        setForgotError('');
+                      }}
+                      disabled={forgotLoading}
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
                       className="submit-button"
-                      onClick={() => {
-                        if (!forgotEmail) {
-                          alert('Please enter your university email first.');
+                      disabled={forgotLoading}
+                      onClick={async () => {
+                        const emailCheck = validateEmail(forgotEmail);
+                        if (!emailCheck.isValid) {
+                          setForgotError(emailCheck.error);
                           return;
                         }
-                        setForgotSubmitted(true);
+                        setForgotLoading(true);
+                        setForgotError('');
+                        try {
+                          await authApi.forgotPassword({ email: forgotEmail.trim() });
+                          setForgotSubmitted(true);
+                        } catch (err) {
+                          setForgotError(err.message || 'Failed to send password reset email.');
+                        } finally {
+                          setForgotLoading(false);
+                        }
                       }}
                     >
-                      Send Reset Link &rarr;
+                      {forgotLoading ? 'Sending...' : 'Send Reset Link \u2192'}
                     </button>
                   </div>
                 </>
