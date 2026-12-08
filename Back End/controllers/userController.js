@@ -171,7 +171,23 @@ export async function loginUser(req, res) {
 
 export async function getAllUsers(req, res) {
   try {
-    const users = await User.find().select('-password').sort({ createdAt: -1 });
+    const filter = {};
+    if (req.query.role) {
+      filter.role = String(req.query.role).trim().toLowerCase();
+    }
+    const rawSearch = String(req.query.search || '').trim();
+    if (rawSearch) {
+      const escaped = rawSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      filter.$or = [
+        { fullName: regex },
+        { email: regex },
+        { universityId: regex },
+        { department: regex },
+        { role: regex },
+      ];
+    }
+    const users = await User.find(filter).select('-password').sort({ createdAt: -1 });
     return res.status(200).json(users);
   } catch (error) {
     return res.status(500).json({ message: error.message });

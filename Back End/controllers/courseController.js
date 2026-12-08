@@ -4,7 +4,22 @@ import User from '../models/User.js';
 
 export async function getCourses(req, res) {
   try {
-    const courses = await Course.find().sort({ createdAt: -1 });
+    const filter = {};
+    const rawSearch = String(req.query.search || '').trim();
+    if (rawSearch) {
+      const escaped = rawSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      filter.$or = [
+        { code: regex },
+        { name: regex },
+        { department: regex },
+        { instructorName: regex },
+        { instructorEmail: regex },
+        { schedule: regex },
+        { hall: regex },
+      ];
+    }
+    const courses = await Course.find(filter).sort({ createdAt: -1 });
     return res.status(200).json(courses);
   } catch (error) {
     return res.status(500).json({ message: error.message });

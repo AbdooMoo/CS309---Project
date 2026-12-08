@@ -8,6 +8,23 @@ export async function getRecords(req, res) {
     if (req.query.courseCode) filter.courseCode = req.query.courseCode.toUpperCase();
     if (req.query.sessionId) filter.sessionId = req.query.sessionId;
     if (req.query.studentId) filter.studentId = req.query.studentId;
+    const rawSearch = String(req.query.search || '').trim();
+    if (rawSearch) {
+      const escaped = rawSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      const orConditions = [
+        { studentName: regex },
+        { studentId: regex },
+        { studentEmail: regex },
+        { courseCode: regex },
+        { status: regex },
+        { verificationMethod: regex },
+      ];
+      if (mongoose.Types.ObjectId.isValid(rawSearch)) {
+        orConditions.push({ sessionId: rawSearch });
+      }
+      filter.$or = orConditions;
+    }
 
     const records = await AttendanceRecord.find(filter).sort({ checkedInAt: -1 });
     return res.status(200).json(records);
