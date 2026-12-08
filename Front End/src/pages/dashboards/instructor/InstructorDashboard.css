@@ -1,16 +1,22 @@
 .instructor-page {
-  --wine: #6d3b47;
-  --wine-dark: #512b35;
-  --wine-pale: #f5edef;
-  --ink: #292529;
-  --muted: #777276;
-  --ivory: #faf7f2;
-  --line: #e9e2da;
-  --gold: #b48c56;
+  --wine: #5A1828;
+  --wine-hover: #45121e;
+  --wine-dark: #2d1117;
+  --wine-mid: #3f101a;
+  --wine-pale: #f8eff1;
+  --ink: #252329;
+  --muted: #85818A;
+  --ivory: #FAF7F2;
+  --line: #E9E0D7;
+  --gold: #C49A52;
+  --gold-light: #fbf6ec;
+  --gold-border: #e9d7b4;
+  --shadow-sm: 0 2px 8px rgba(37, 35, 41, 0.04);
+  --shadow-md: 0 6px 24px -4px rgba(90, 24, 40, 0.08), 0 2px 6px -1px rgba(37, 35, 41, 0.04);
   min-height: 100vh;
   color: var(--ink);
   background: var(--ivory);
-  font-family: 'DM Sans', 'Segoe UI', sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.55;
 }
@@ -122,26 +128,26 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 9px;
-  color: var(--wine);
-  font-size: 9px;
+  margin: 0 0 6px;
+  color: var(--gold);
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 1.45px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .instructor-kicker span {
-  color: #b39883;
+  color: var(--gold);
 }
 
 .instructor-page-heading h1 {
   margin: 0;
-  color: #30272a;
+  color: var(--wine);
   font-family: 'Playfair Display', Georgia, serif;
-  font-size: clamp(30px, 3.2vw, 40px);
-  font-weight: 500;
-  letter-spacing: -1px;
-  line-height: 1.15;
+  font-size: clamp(28px, 3vw, 36px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .live-link,
