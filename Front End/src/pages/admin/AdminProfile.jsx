@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { usersApi } from '../../services/api';
 import ConfirmationModal from './components/ConfirmationModal';
 import { getInitials, formatDate, formatDateTime, formatRoleLabel } from './utils/adminHelpers';
+import { processProfileImage, ALLOWED_IMAGE_ACCEPT } from '../../utils/imageUpload';
 import './AdminProfile.css';
 
 function buildProfileState(user) {
@@ -195,88 +196,74 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
     }
   };
 
-  const handleImageSelect = (e) => {
+  const handleImageSelect = async (e) => {
     const file = e.target.files && e.target.files[0];
-    if (!file) return;
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (!file || savingImage) return;
 
-    const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-    const hasValidExtension = /\.(png|jpe?g|webp)$/i.test(file.name || '');
-
-    if (!allowedTypes.includes(file.type.toLowerCase()) && !hasValidExtension) {
-      notify('error', 'Invalid file format. Please upload a PNG, JPG, or WEBP image.');
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      notify('error', 'Image size exceeds the 5MB maximum limit. Please choose a smaller file.');
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPreviewImage(reader.result);
+    try {
+      const { dataUrl } = await processProfileImage(file);
+      setPreviewImage(dataUrl);
       setPreviewFileName(file.name);
-    };
-    reader.onerror = () => {
-      notify('error', 'An error occurred while loading the image. Please try again.');
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    };
-    reader.readAsDataURL(file);
+    } catch (error) {
+      notify('error', error?.message || 'An error occurred while loading the image. Please try again.');
+    }
   };
 
   const handleApplyImage = async () => {
-    if (!previewImage) return;
+    if (!previewImage || savingImage) return;
     const selectedImage = previewImage;
-    setSavingImage(true);
-
-    if (user?._id) {
-      try {
-        const updated = await usersApi.update(user._id, { profilePicture: selectedImage });
-        updateUser(updated);
-        if (onProfileUpdated) onProfileUpdated(updated);
-        setProfile((prev) => ({ ...prev, profilePicture: updated.profilePicture || selectedImage }));
-        notify('success', 'Profile picture updated and saved.');
-      } catch (error) {
-        notify('error', error?.message || 'Failed to save profile picture.');
-      } finally {
-        setSavingImage(false);
-      }
-    } else {
-      setProfile((prev) => ({ ...prev, profilePicture: selectedImage }));
-      setSavingImage(false);
+    if (!user?._id) {
+      notify('error', 'Unable to save: no authenticated administrator account found.');
+      return;
     }
 
-    setPreviewImage(null);
-    setPreviewFileName('');
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    setSavingImage(true);
+    try {
+      const updated = await usersApi.update(user._id, { profilePicture: selectedImage });
+      updateUser(updated);
+      if (onProfileUpdated) onProfileUpdated(updated);
+      setProfile((prev) => ({ ...prev, profilePicture: updated.profilePicture ?? selectedImage }));
+      setPreviewImage(null);
+      setPreviewFileName('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      notify('success', 'Profile picture updated and saved.');
+    } catch (error) {
+      notify('error', error?.message || 'Failed to save profile picture.');
+    } finally {
+      setSavingImage(false);
+    }
   };
 
   const handleCancelImage = () => {
+    if (savingImage) return;
     setPreviewImage(null);
     setPreviewFileName('');
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleRemoveImage = async () => {
-    if (user?._id) {
-      try {
-        const updated = await usersApi.update(user._id, { profilePicture: '' });
-        updateUser(updated);
-        if (onProfileUpdated) onProfileUpdated(updated);
-        notify('success', 'Profile picture removed.');
-      } catch {
-        notify('info', 'Profile picture cleared for current session.');
-      }
-    } else {
-      notify('success', 'Profile picture removed.');
+    if (savingImage) return;
+    if (!user?._id) {
+      notify('error', 'Unable to remove: no authenticated administrator account found.');
+      return;
     }
 
-    setProfile((prev) => ({ ...prev, profilePicture: '' }));
-    setPreviewImage(null);
-    setPreviewFileName('');
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    setSavingImage(true);
+    try {
+      const updated = await usersApi.update(user._id, { profilePicture: '' });
+      updateUser(updated);
+      if (onProfileUpdated) onProfileUpdated(updated);
+      setProfile((prev) => ({ ...prev, profilePicture: '' }));
+      setPreviewImage(null);
+      setPreviewFileName('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      notify('success', 'Profile picture removed.');
+    } catch (error) {
+      notify('error', error?.message || 'Failed to remove profile picture.');
+    } finally {
+      setSavingImage(false);
+    }
   };
 
   return (
@@ -298,6 +285,7 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
               className="avatar-upload-btn"
               title="Upload Profile Picture"
               aria-label="Upload profile picture"
+              disabled={savingImage}
               onClick={handleTriggerUpload}
             >
               <Camera size={16} aria-hidden="true" />
@@ -306,7 +294,8 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
               type="file"
               ref={fileInputRef}
               className="file-input-hidden"
-              accept="image/png,image/jpeg,image/webp"
+              accept={ALLOWED_IMAGE_ACCEPT}
+              disabled={savingImage}
               onChange={handleImageSelect}
             />
           </div>
@@ -331,6 +320,7 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
           <button
             type="button"
             className="btn btn-secondary"
+            disabled={savingImage}
             onClick={handleTriggerUpload}
           >
             <Upload size={16} aria-hidden="true" />
@@ -340,6 +330,7 @@ export default function AdminProfile({ onNotify, onProfileUpdated }) {
             <button
               type="button"
               className="btn btn-cancel"
+              disabled={savingImage}
               onClick={handleRemoveImage}
             >
               Remove

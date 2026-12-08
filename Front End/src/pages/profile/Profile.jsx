@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { authApi, coursesApi, sessionsApi, attendanceApi, reviewsApi, usersApi } from '../../services/api';
 import SignOutConfirmModal from '../../components/SignOutConfirmModal';
 import Pagination, { usePagination } from '../../components/Pagination';
+import { processProfileImage, ALLOWED_IMAGE_ACCEPT } from '../../utils/imageUpload';
 import './Profile.css';
 
 const COURSES_DATA = [
@@ -181,6 +182,8 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeView, setActiveView] = useState('dashboard');
   const [photoPreview, setPhotoPreview] = useState(user?.profilePicture || null);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoError, setPhotoError] = useState('');
   const [catalogCourses, setCatalogCourses] = useState([]);
   const [rawSessions, setRawSessions] = useState([]);
   const [enrollBusyCode, setEnrollBusyCode] = useState('');
@@ -555,28 +558,71 @@ export default function Profile({ onNavigateHome, onLogout }) {
     }
   };
 
-  const handlePhotoChange = (e) => {
+  const saveStudentPhoto = async (dataUrl) => {
+    if (!user?._id && !user?.email) {
+      setPhotoError('Unable to save: no authenticated student account found.');
+      return;
+    }
+
+    setPhotoUploading(true);
+    setPhotoError('');
+    setProfileSavedMsg('');
+    try {
+      const updated = await usersApi.update(user._id || 'pending', {
+        profilePicture: dataUrl,
+        email: user?.email,
+        universityId: user?.universityId,
+      });
+      updateUser(updated);
+      setPhotoPreview(updated.profilePicture ?? dataUrl);
+      setProfileSavedMsg('Profile photo updated.');
+    } catch (error) {
+      setPhotoError(error.message || 'Failed to save profile photo. Please try again.');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
+  const handlePhotoChange = async (e) => {
     const file = e.target.files && e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = async (evt) => {
-        const dataUrl = evt.target.result;
-        setPhotoPreview(dataUrl);
-        if (user?._id || user?.email) {
-          try {
-            const updated = await usersApi.update(user._id || 'pending', {
-              profilePicture: dataUrl,
-              email: user?.email,
-              universityId: user?.universityId,
-            });
-            updateUser(updated);
-            setProfileSavedMsg('Profile photo updated.');
-          } catch {
-            return;
-          }
-        }
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file || photoUploading) return;
+
+    setPhotoError('');
+    setProfileSavedMsg('');
+
+    try {
+      const { dataUrl } = await processProfileImage(file);
+      setPhotoPreview(dataUrl);
+      await saveStudentPhoto(dataUrl);
+    } catch (error) {
+      setPhotoError(error.message || 'Could not process the selected image.');
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    if (photoUploading || !photoPreview) return;
+    if (!user?._id && !user?.email) {
+      setPhotoError('Unable to remove: no authenticated student account found.');
+      return;
+    }
+
+    setPhotoUploading(true);
+    setPhotoError('');
+    setProfileSavedMsg('');
+    try {
+      const updated = await usersApi.update(user._id || 'pending', {
+        profilePicture: '',
+        email: user?.email,
+        universityId: user?.universityId,
+      });
+      updateUser(updated);
+      setPhotoPreview(null);
+      setProfileSavedMsg('Profile photo removed.');
+    } catch (error) {
+      setPhotoError(error.message || 'Failed to remove profile photo. Please try again.');
+    } finally {
+      setPhotoUploading(false);
     }
   };
 
@@ -1099,7 +1145,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
 
                   <div className="sd-id-body">
                     <label className="sd-id-photo-label" htmlFor="idPhotoUpload">
-                      <input type="file" id="idPhotoUpload" accept="image/*" onChange={handlePhotoChange} />
+                      <input
+                        type="file"
+                        id="idPhotoUpload"
+                        accept={ALLOWED_IMAGE_ACCEPT}
+                        disabled={photoUploading}
+                        onChange={handlePhotoChange}
+                      />
                       {photoPreview
                         ? <img src={photoPreview} alt="Profile" className="sd-id-photo-img" />
                         : (
@@ -1107,7 +1159,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                             <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
                             </svg>
-                            <span>Add Photo</span>
+                            <span>{photoUploading ? 'Saving...' : 'Add Photo'}</span>
                           </div>
                         )}
                     </label>
@@ -1734,7 +1786,13 @@ export default function Profile({ onNavigateHome, onLogout }) {
               <div className="sd-profile-layout">
                 <div className="sd-profile-photo-block">
                   <label className="sd-profile-photo-label" htmlFor="profilePhotoMain">
-                    <input type="file" id="profilePhotoMain" accept="image/*" onChange={handlePhotoChange} />
+                    <input
+                      type="file"
+                      id="profilePhotoMain"
+                      accept={ALLOWED_IMAGE_ACCEPT}
+                      disabled={photoUploading}
+                      onChange={handlePhotoChange}
+                    />
                     {photoPreview
                       ? <img src={photoPreview} alt="Profile" className="sd-profile-photo-img" />
                       : (
@@ -1742,13 +1800,49 @@ export default function Profile({ onNavigateHome, onLogout }) {
                           <svg viewBox="0 0 24 24" width="52" height="52" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
                           </svg>
-                          <span>Upload Photo</span>
+                          <span>{photoUploading ? 'Saving...' : 'Upload Photo'}</span>
                         </div>
                       )}
-                    <span className="sd-photo-edit-hint">Click to change photo</span>
+                    <span className="sd-photo-edit-hint">
+                      {photoUploading ? 'Optimizing and saving...' : 'Click to change photo'}
+                    </span>
                   </label>
                   <h2 className="sd-profile-name">{studentName}</h2>
                   <span className="sd-profile-id-badge">ID: {studentId}</span>
+                  {photoPreview && (
+                    <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+                      {photoError && (
+                        <button
+                          type="button"
+                          className="sd-save-btn"
+                          style={{ padding: '0.4rem 0.9rem', fontSize: '0.82rem' }}
+                          disabled={photoUploading}
+                          onClick={() => saveStudentPhoto(photoPreview)}
+                        >
+                          {photoUploading ? 'Retrying...' : 'Retry Upload'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="sd-cancel-btn"
+                        style={{ padding: '0.4rem 0.9rem', fontSize: '0.82rem' }}
+                        disabled={photoUploading}
+                        onClick={handleRemovePhoto}
+                      >
+                        Remove Photo
+                      </button>
+                    </div>
+                  )}
+                  {photoError && (
+                    <p role="alert" style={{ color: '#b91c1c', fontSize: '0.85rem', marginTop: '0.6rem', textAlign: 'center' }}>
+                      {photoError}
+                    </p>
+                  )}
+                  {profileSavedMsg && !photoError && (
+                    <p role="status" style={{ color: '#15803d', fontSize: '0.85rem', marginTop: '0.6rem', textAlign: 'center' }}>
+                      {profileSavedMsg}
+                    </p>
+                  )}
                 </div>
 
                 <form className="sd-profile-fields-block" onSubmit={handleSaveProfile}>
