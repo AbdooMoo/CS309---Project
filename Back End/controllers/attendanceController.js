@@ -7,7 +7,11 @@ export async function getRecords(req, res) {
     const filter = {};
     if (req.query.courseCode) filter.courseCode = req.query.courseCode.toUpperCase();
     if (req.query.sessionId) filter.sessionId = req.query.sessionId;
-    if (req.query.studentId) filter.studentId = req.query.studentId;
+    if (req.user.role === 'student') {
+      filter.studentId = req.user.universityId || String(req.user._id);
+    } else if (req.query.studentId) {
+      filter.studentId = req.query.studentId;
+    }
 
     const records = await AttendanceRecord.find(filter).sort({ checkedInAt: -1 });
     return res.status(200).json(records);
@@ -47,7 +51,13 @@ export async function createRecord(req, res) {
 
 export async function checkInByQr(req, res) {
   try {
-    const { sessionId, qrToken, studentId, studentName, studentEmail } = req.body;
+    const { sessionId, qrToken } = req.body;
+    const isStudent = req.user.role === 'student';
+    const studentId = isStudent
+      ? req.user.universityId || String(req.user._id)
+      : req.body.studentId;
+    const studentName = isStudent ? req.user.fullName : req.body.studentName;
+    const studentEmail = isStudent ? req.user.email : req.body.studentEmail;
 
     if (!studentId || !studentName) {
       return res.status(400).json({ message: 'Student ID and name are required.' });

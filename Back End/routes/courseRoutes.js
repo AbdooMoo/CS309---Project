@@ -6,13 +6,14 @@ import {
   updateCourse,
   deleteCourse,
 } from '../controllers/courseController.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
 
 router.get('/', getCourses);
 router.get('/:id', getCourseById);
-router.post('/', createCourse);
-router.put('/:id', updateCourse);
-router.delete('/:id', deleteCourse);
+router.post('/', requireAuth, requireRole('admin', 'instructor'), createCourse);
+router.put('/:id', requireAuth, requireRole('admin', 'instructor'), updateCourse);
+router.delete('/:id', requireAuth, requireRole('admin', 'instructor'), deleteCourse);
 
 export default router;

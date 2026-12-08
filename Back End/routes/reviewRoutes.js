@@ -5,12 +5,13 @@ import {
   updateReviewStatus,
   deleteReview,
 } from '../controllers/reviewController.js';
+import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
 
-router.get('/', getReviews);
-router.post('/', createReview);
-router.patch('/:id/status', updateReviewStatus);
-router.delete('/:id', deleteReview);
+router.get('/', optionalAuth, getReviews);
+router.post('/', requireAuth, createReview);
+router.patch('/:id/status', requireAuth, requireRole('admin'), updateReviewStatus);
+router.delete('/:id', requireAuth, requireRole('admin'), deleteReview);
 
 export default router;

@@ -1,8 +1,10 @@
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import { connectDB } from './config/db.js';
 import { seedInitialData } from './config/seed.js';
+import { csrfProtection, getAllowedOrigins } from './middleware/auth.js';
 import userRoutes from './routes/userRoutes.js';
 import courseRoutes from './routes/courseRoutes.js';
 import sessionRoutes from './routes/sessionRoutes.js';
@@ -14,12 +16,31 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) {
+        return callback(null, true);
+      }
+      const allowed = getAllowedOrigins();
+      if (allowed.includes(origin)) {
+        return callback(null, true);
+      }
+      const err = new Error('Origin not allowed by CORS');
+      err.status = 403;
+      return callback(err);
+    },
+    credentials: true,
+  })
+);
+app.use(cookieParser());
 app.use(express.json());
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok', service: 'UniTrack API' });
 });
+
+app.use('/api', csrfProtection);
 
 app.use('/api/users', userRoutes);
 app.use('/api/courses', courseRoutes);

@@ -5,20 +5,30 @@ export async function getReviews(req, res) {
   try {
     const { status, includeAll } = req.query;
     const allowedStatuses = ['Pending Approval', 'Approved', 'Rejected'];
+    const requestsNonApproved =
+      includeAll === 'true' || (status && status !== 'Approved');
+
+    if (requestsNonApproved && (!req.user || req.user.role !== 'admin')) {
+      return res.status(403).json({
+        message: 'Administrator authorization is required to view unapproved reviews.',
+      });
+    }
+
     let query = { status: 'Approved' };
-    if (includeAll === 'true') {
+    if (req.user?.role === 'admin' && includeAll === 'true') {
       query = allowedStatuses.includes(status) ? { status } : {};
-    } else if (allowedStatuses.includes(status) && status === 'Approved') {
-      query = { status: 'Approved' };
+    } else if (req.user?.role === 'admin' && allowedStatuses.includes(status)) {
+      query = { status };
     }
 
     const reviews = await Review.find(query).sort({ createdAt: -1 }).lean();
     const studentIds = [...new Set(reviews.map((r) => r.studentId).filter(Boolean))];
-    const users = studentIds.length > 0
-      ? await User.find({ universityId: { $in: studentIds } })
-          .select('fullName email universityId department academicYear phone')
-          .lean()
-      : [];
+    const users =
+      studentIds.length > 0
+        ? await User.find({ universityId: { $in: studentIds } })
+            .select('fullName email universityId department academicYear phone')
+            .lean()
+        : [];
 
     const userMap = new Map(users.map((u) => [u.universityId, u]));
 
@@ -45,38 +55,37 @@ export async function getReviews(req, res) {
 
 export async function createReview(req, res) {
   try {
-    const { course, session, rating, comment, author, studentId } = req.body;
+    const { course, session, rating, comment } = req.body;
 
     if (!course || !rating || !comment) {
       return res.status(400).json({ message: 'Course, rating, and comment are required.' });
     }
 
-    let stu = null;
-    if (studentId) {
-      stu = await User.findOne({ universityId: String(studentId).trim() })
-        .select('fullName email universityId department academicYear phone')
-        .lean();
-    }
+    const stu = req.user;
+    const studentId = stu.universityId || String(stu._id);
+    const author = stu.universityId
+      ? `${stu.fullName} (${stu.universityId})`
+      : stu.fullName;
 
     const review = await Review.create({
       course,
       session,
       rating: Number(rating),
       comment,
-      author: stu ? `${stu.fullName} (${stu.universityId})` : author,
+      author,
       studentId,
       status: 'Pending Approval',
     });
 
     return res.status(201).json({
       ...review.toObject(),
-      studentDetails: stu || {
-        fullName: author || 'Student',
-        universityId: studentId || 'N/A',
-        email: '',
-        department: '',
-        academicYear: '',
-        phone: '',
+      studentDetails: {
+        fullName: stu.fullName,
+        universityId: studentId,
+        email: stu.email || '',
+        department: stu.department || '',
+        academicYear: stu.academicYear || '',
+        phone: stu.phone || '',
       },
     });
   } catch (error) {
@@ -86,16 +95,7 @@ export async function createReview(req, res) {
 
 export async function updateReviewStatus(req, res) {
   try {
-    const { status, adminId } = req.body;
-
-    if (!adminId) {
-      return res.status(403).json({ message: 'Admin authorization is required.' });
-    }
-
-    const adminUser = await User.findById(adminId).select('role').lean();
-    if (!adminUser || adminUser.role !== 'admin') {
-      return res.status(403).json({ message: 'Only administrators can approve or reject reviews.' });
-    }
+    const { status } = req.body;
 
     if (status !== 'Approved' && status !== 'Rejected') {
       return res.status(400).json({ message: 'Status must be Approved or Rejected.' });

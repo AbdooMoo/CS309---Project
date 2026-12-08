@@ -6,13 +6,14 @@ import {
   updateRecord,
   deleteRecord,
 } from '../controllers/attendanceController.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
 
-router.get('/', getRecords);
-router.post('/', createRecord);
-router.post('/checkin', checkInByQr);
-router.put('/:id', updateRecord);
-router.delete('/:id', deleteRecord);
+router.get('/', requireAuth, getRecords);
+router.post('/', requireAuth, requireRole('admin', 'instructor'), createRecord);
+router.post('/checkin', requireAuth, requireRole('student', 'admin'), checkInByQr);
+router.put('/:id', requireAuth, requireRole('admin', 'instructor'), updateRecord);
+router.delete('/:id', requireAuth, requireRole('admin', 'instructor'), deleteRecord);
 
 export default router;
