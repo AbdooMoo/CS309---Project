@@ -3,6 +3,7 @@ import Course from '../models/Course.js';
 import Session from '../models/Session.js';
 import AttendanceRecord from '../models/AttendanceRecord.js';
 import Review from '../models/Review.js';
+import { hashPassword } from '../utils/password.js';
 
 export async function seedInitialData() {
   const defaultUsers = [
@@ -11,6 +12,7 @@ export async function seedInitialData() {
       email: 'admin.tariq@science.cu.edu.eg',
       password: 'Admin#2026',
       role: 'admin',
+      approvalStatus: 'Approved',
       universityId: 'ADM-2024-8841',
       department: 'Faculty Information Technology Center',
       phone: '+20 100 234 5678',
@@ -23,6 +25,7 @@ export async function seedInitialData() {
       email: 'dr.instructor@science.cu.edu.eg',
       password: 'Faculty#2026',
       role: 'instructor',
+      approvalStatus: 'Approved',
       universityId: 'INS-2021-310',
       department: 'Computer Science',
       phone: '+20 101 555 2190',
@@ -35,6 +38,7 @@ export async function seedInitialData() {
       email: 'mohamed.ahmed@science.cu.edu.eg',
       password: 'Student#2026',
       role: 'student',
+      approvalStatus: 'Approved',
       universityId: '20231187',
       department: 'Computer Science',
       academicYear: '3rd Year (Junior)',
@@ -52,7 +56,11 @@ export async function seedInitialData() {
   for (const userData of defaultUsers) {
     const exists = await User.findOne({ email: userData.email });
     if (!exists) {
-      await User.create(userData);
+      const hashedPassword = await hashPassword(userData.password);
+      await User.create({
+        ...userData,
+        password: hashedPassword,
+      });
     }
   }
 
