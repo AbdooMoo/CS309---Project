@@ -11,7 +11,7 @@ import CourseManagement from './components/CourseManagement';
 import SessionsManagement from './components/SessionsManagement';
 import AttendanceManagement from './components/AttendanceManagement';
 import ReviewsManagement from './components/ReviewsManagement';
-import ConfirmationModal from './components/ConfirmationModal';
+import SignOutConfirmModal from '../../components/SignOutConfirmModal';
 import './AdminLayout.css';
 
 const PAGE_METADATA = {
@@ -229,13 +229,8 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
         <Route path="*" element={<Navigate to="" replace />} />
       </Routes>
 
-      <ConfirmationModal
+      <SignOutConfirmModal
         open={showLogoutConfirm}
-        title="Sign Out"
-        description="Are you sure you want to sign out?"
-        confirmLabel="Sign Out"
-        cancelLabel="Cancel"
-        variant="logout"
         onConfirm={() => {
           setShowLogoutConfirm(false);
           executeLogout();

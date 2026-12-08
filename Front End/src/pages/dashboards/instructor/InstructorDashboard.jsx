@@ -29,7 +29,7 @@ import LiveQRModal from './modals/LiveQRModal';
 import StudentDetailModal from './modals/StudentDetailModal';
 import NewSessionModal from './modals/NewSessionModal';
 import NewCourseModal from './modals/NewCourseModal';
-import LogOutConfirmModal from './modals/LogOutConfirmModal';
+import SignOutConfirmModal from '../../../components/SignOutConfirmModal';
 import {
   INITIAL_COURSES,
   INITIAL_SESSIONS,
@@ -678,7 +678,8 @@ export default function InstructorDashboard({ onLogout }) {
         />
       )}
       {showLogout && (
-        <LogOutConfirmModal
+        <SignOutConfirmModal
+          open={showLogout}
           onCancel={() => setShowLogout(false)}
           onConfirm={() => {
             setShowLogout(false);
