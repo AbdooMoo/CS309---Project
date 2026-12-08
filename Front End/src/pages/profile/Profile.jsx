@@ -1,5 +1,23 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  CreditCard,
+  BookOpen,
+  ClipboardCheck,
+  QrCode,
+  Bell,
+  MessageSquare,
+  UserCheck,
+  Settings,
+  GraduationCap,
+  PanelLeftClose,
+  PanelLeftOpen,
+  LogOut,
+  Home,
+  Menu,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { authApi, coursesApi, sessionsApi, attendanceApi, reviewsApi, usersApi } from '../../services/api';
 import SignOutConfirmModal from '../../components/SignOutConfirmModal';
@@ -80,15 +98,15 @@ const REVIEWS_DATA = [
 ];
 
 const NAV_ITEMS = [
-  { key: 'dashboard', label: 'Dashboard' },
-  { key: 'digital-id', label: 'My Digital ID' },
-  { key: 'courses', label: 'My Courses' },
-  { key: 'attendance', label: 'Attendance' },
-  { key: 'scan-qr', label: 'Scan QR Code' },
-  { key: 'notifications', label: 'Notifications' },
-  { key: 'reviews', label: 'Reviews' },
-  { key: 'my-profile', label: 'My Profile' },
-  { key: 'settings', label: 'Settings' },
+  { key: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard, group: 'main' },
+  { key: 'digital-id', label: 'My Digital ID', Icon: CreditCard, group: 'main' },
+  { key: 'courses', label: 'My Courses', Icon: BookOpen, group: 'main' },
+  { key: 'attendance', label: 'Attendance', Icon: ClipboardCheck, group: 'main' },
+  { key: 'scan-qr', label: 'Scan QR Code', Icon: QrCode, group: 'main' },
+  { key: 'notifications', label: 'Notifications', Icon: Bell, group: 'main' },
+  { key: 'reviews', label: 'Reviews', Icon: MessageSquare, group: 'main' },
+  { key: 'my-profile', label: 'My Profile', Icon: UserCheck, group: 'account' },
+  { key: 'settings', label: 'Settings', Icon: Settings, group: 'account' },
 ];
 
 function computeStudentEnrollmentAttendance({
@@ -815,14 +833,10 @@ export default function Profile({ onNavigateHome, onLogout }) {
           aria-hidden="true"
         />
       )}
-      <aside className="sd-sidebar">
+      <aside className="sd-sidebar" aria-label="Student navigation">
         <div className="sd-sidebar-brand">
           <div className="sd-brand-logo">
-            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2L2 7l10 5 10-5-10-5z" />
-              <path d="M2 17l10 5 10-5" />
-              <path d="M2 12l10 5 10-5" />
-            </svg>
+            <GraduationCap size={20} strokeWidth={2.2} />
           </div>
           {!sidebarCollapsed && (
             <div className="sd-brand-text">
@@ -840,50 +854,85 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 setSidebarCollapsed((v) => !v);
               }
             }}
-            title={sidebarCollapsed ? 'Expand' : 'Collapse'}
-            aria-label="Toggle sidebar"
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              {sidebarCollapsed
-                ? <path d="M9 18l6-6-6-6" />
-                : <path d="M15 18l-6-6 6-6" />}
-            </svg>
+            {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+          <button
+            type="button"
+            className="sd-mobile-close-btn"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Close navigation drawer"
+          >
+            <X size={18} />
           </button>
         </div>
 
-        <nav className="sd-nav">
-          {NAV_ITEMS.map((item) => (
+        <nav className="sd-nav" aria-label="Student sections">
+          <div className="sd-nav-group">
+            {!sidebarCollapsed && <span className="sd-nav-group-label">MAIN MENU</span>}
+            {NAV_ITEMS.filter((item) => item.group === 'main').map(({ key, label, Icon }) => (
+              <button
+                key={key}
+                type="button"
+                className={`sd-nav-item${activeView === key ? ' active' : ''}`}
+                aria-current={activeView === key ? 'page' : undefined}
+                onClick={() => {
+                  setActiveView(key);
+                  setMobileMenuOpen(false);
+                }}
+                title={sidebarCollapsed ? label : undefined}
+              >
+                <Icon size={18} className="sd-nav-icon" aria-hidden="true" />
+                {!sidebarCollapsed && <span className="sd-nav-label">{label}</span>}
+                {key === 'notifications' && unreadCount > 0 && !sidebarCollapsed && (
+                  <span className="sd-nav-badge">{unreadCount}</span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div className="sd-nav-group">
+            {!sidebarCollapsed && <span className="sd-nav-group-label">ACCOUNT</span>}
+            {NAV_ITEMS.filter((item) => item.group === 'account').map(({ key, label, Icon }) => (
+              <button
+                key={key}
+                type="button"
+                className={`sd-nav-item${activeView === key ? ' active' : ''}`}
+                aria-current={activeView === key ? 'page' : undefined}
+                onClick={() => {
+                  setActiveView(key);
+                  setMobileMenuOpen(false);
+                }}
+                title={sidebarCollapsed ? label : undefined}
+              >
+                <Icon size={18} className="sd-nav-icon" aria-hidden="true" />
+                {!sidebarCollapsed && <span className="sd-nav-label">{label}</span>}
+              </button>
+            ))}
+
             <button
-              key={item.key}
               type="button"
-              className={`sd-nav-item${activeView === item.key ? ' active' : ''}`}
+              className="sd-nav-item sd-nav-logout"
+              title={sidebarCollapsed ? 'Sign Out' : undefined}
               onClick={() => {
-                setActiveView(item.key);
                 setMobileMenuOpen(false);
+                setShowLogoutConfirm(true);
               }}
-              title={sidebarCollapsed ? item.label : ''}
             >
-              <span className="sd-nav-dot"></span>
-              {!sidebarCollapsed && <span className="sd-nav-label">{item.label}</span>}
-              {item.key === 'notifications' && unreadCount > 0 && !sidebarCollapsed && (
-                <span className="sd-nav-badge">{unreadCount}</span>
-              )}
+              <LogOut size={18} className="sd-nav-icon" aria-hidden="true" />
+              {!sidebarCollapsed && <span className="sd-nav-label">Sign Out</span>}
             </button>
-          ))}
+          </div>
         </nav>
 
-        <button
-          type="button"
-          className="sd-logout-btn"
-          onClick={() => setShowLogoutConfirm(true)}
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <polyline points="16 17 21 12 16 7" />
-            <line x1="21" y1="12" x2="9" y2="12" />
-          </svg>
-          {!sidebarCollapsed && <span>Sign Out</span>}
-        </button>
+        {!sidebarCollapsed && (
+          <div className="sd-sidebar-footer">
+            <span>Cairo University</span>
+            <small>Faculty of Science</small>
+          </div>
+        )}
       </aside>
 
       <div className="sd-main-area">
@@ -898,46 +947,38 @@ export default function Profile({ onNavigateHome, onLogout }) {
               }}
               aria-label="Open navigation menu"
             >
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="3" y1="6" x2="21" y2="6" />
-                <line x1="3" y1="12" x2="21" y2="12" />
-                <line x1="3" y1="18" x2="21" y2="18" />
-              </svg>
+              <Menu size={20} />
             </button>
             <div className="sd-topbar-left">
-              <span className="sd-topbar-section">
+              <span className="sd-topbar-kicker">UNITRACK &bull; STUDENT PORTAL</span>
+              <h1 className="sd-topbar-section">
                 {NAV_ITEMS.find((n) => n.key === activeView)?.label || 'Dashboard'}
-              </span>
+              </h1>
               <span className="sd-topbar-breadcrumb">Faculty of Science &bull; Cairo University &bull; Semester 2 (2025/2026)</span>
             </div>
           </div>
           <div className="sd-topbar-right">
             <div className="sd-term-pill">
               <span className="sd-pulse"></span>
-              <span>Live Sessions Active</span>
+              <span className="sd-hide-sm">Live Sessions Active</span>
             </div>
             <button
               type="button"
               className="sd-home-btn"
               onClick={() => { if (onNavigateHome) onNavigateHome(); }}
+              aria-label="Go to UniTrack Home"
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                <polyline points="9 22 9 12 15 12 15 22" />
-              </svg>
-              <span>Home</span>
+              <Home size={15} aria-hidden="true" />
+              <span className="sd-hide-xs">Home</span>
             </button>
             <button
               type="button"
               className="sd-home-btn sd-signout-top-btn"
               onClick={() => setShowLogoutConfirm(true)}
+              aria-label="Sign out"
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" y1="12" x2="9" y2="12" />
-              </svg>
-              <span>Sign Out</span>
+              <LogOut size={15} aria-hidden="true" />
+              <span className="sd-hide-sm">Sign Out</span>
             </button>
           </div>
         </header>
