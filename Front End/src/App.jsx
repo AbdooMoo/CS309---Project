@@ -21,10 +21,28 @@ const destinations = {
 };
 
 function ProtectedRoute({ allowedRoles, children }) {
-  const { user } = useAuth();
+  const { user, authLoading } = useAuth();
   const location = useLocation();
 
+  if (authLoading) {
+    return (
+      <main className="destination-page">
+        <div className="destination-card">
+          <span className="destination-kicker">UNITRACK</span>
+          <p>Verifying session...</p>
+        </div>
+      </main>
+    );
+  }
+
   if (!user) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (
+    user.role === 'instructor' &&
+    (user.approvalStatus === 'Pending' || user.approvalStatus === 'Rejected')
+  ) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 

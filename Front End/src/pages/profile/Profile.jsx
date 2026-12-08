@@ -232,7 +232,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
       return usersApi.getById(id, user?.email);
     }
     if (user?.email) {
-      const res = await authApi.login({ email: user.email });
+      const res = await authApi.me();
       return res?.user || null;
     }
     return null;

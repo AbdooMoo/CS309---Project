@@ -11,6 +11,7 @@ async function fetchWithTimeout(url, options, timeoutMs = 10000) {
   try {
     return await fetch(url, {
       ...options,
+      credentials: 'include',
       signal: controller.signal,
     });
   } finally {
@@ -20,11 +21,12 @@ async function fetchWithTimeout(url, options, timeoutMs = 10000) {
 
 async function sendRequest(baseUrl, endpoint, options) {
   const response = await fetchWithTimeout(`${baseUrl}${endpoint}`, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
+      'X-Requested-With': 'UniTrack',
       ...(options.headers || {}),
     },
-    ...options,
   });
 
   const text = await response.text();
@@ -55,7 +57,10 @@ async function apiRequest(endpoint, options = {}) {
         }
 
         if (data && data.message) {
-          throw new Error(data.message);
+          const err = new Error(data.message);
+          err.status = response.status;
+          err.data = data;
+          throw err;
         }
 
         if (response.status >= 500 || response.status === 404) {
@@ -63,11 +68,17 @@ async function apiRequest(endpoint, options = {}) {
           continue;
         }
 
-        throw new Error(`Request failed (${response.status})`);
+        const err = new Error(`Request failed (${response.status})`);
+        err.status = response.status;
+        throw err;
       } catch (error) {
         if (error.name === 'AbortError') {
           lastError = new Error('Server request timed out. Please try again.');
-        } else if (error.message && !error.message.includes('Failed to fetch') && !error.message.includes('Unable to reach')) {
+        } else if (
+          error.message &&
+          !error.message.includes('Failed to fetch') &&
+          !error.message.includes('Unable to reach')
+        ) {
           throw error;
         } else {
           lastError = error;
@@ -99,6 +110,31 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  resendVerification: (payload) =>
+    apiRequest('/users/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  me: () => apiRequest('/users/me'),
+  logout: () =>
+    apiRequest('/users/logout', {
+      method: 'POST',
+    }),
+  forgotPassword: (payload) =>
+    apiRequest('/users/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  resetPassword: (payload) =>
+    apiRequest('/users/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  changePassword: (payload) =>
+    apiRequest('/users/change-password', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const usersApi = {
@@ -107,9 +143,19 @@ export const usersApi = {
     apiRequest(`/users/${id}${email ? `?email=${encodeURIComponent(email)}` : ''}`),
   getByCode: (universityId) => apiRequest(`/users/by-code/${encodeURIComponent(universityId)}`),
   create: (payload) =>
-    apiRequest('/users/register', {
+    apiRequest('/users', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+  createByAdmin: (payload) =>
+    apiRequest('/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateApproval: (id, approvalStatus) =>
+    apiRequest(`/users/${id}/approval`, {
+      method: 'PATCH',
+      body: JSON.stringify({ approvalStatus }),
     }),
   update: (id, payload) =>
     apiRequest(`/users/${id}`, {

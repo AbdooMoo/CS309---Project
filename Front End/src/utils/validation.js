@@ -27,8 +27,28 @@ export function validatePassword(password) {
     return { isValid: false, error: 'Password is required.' };
   }
 
+  return { isValid: true };
+}
+
+export function validatePasswordPolicy(password) {
+  if (!password) {
+    return { isValid: false, error: 'Password is required.' };
+  }
+
   if (password.length < 6) {
     return { isValid: false, error: 'Password must be at least 6 characters long.' };
+  }
+
+  if (!/[A-Z]/.test(password)) {
+    return { isValid: false, error: 'Password must contain at least one uppercase letter.' };
+  }
+
+  if (!/[0-9]/.test(password)) {
+    return { isValid: false, error: 'Password must contain at least one number.' };
+  }
+
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return { isValid: false, error: 'Password must contain at least one special character.' };
   }
 
   return { isValid: true };

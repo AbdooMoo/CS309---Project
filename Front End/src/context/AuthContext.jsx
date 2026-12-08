@@ -1,17 +1,9 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { authApi } from '../services/api';
 
-const STORAGE_KEY = 'unitrack_user';
+const LEGACY_STORAGE_KEY = 'unitrack_user';
 
 const AuthContext = createContext(null);
-
-function readStoredUser() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
 
 export function getHomePathForRole(role) {
   if (role === 'admin') return '/admin';
@@ -20,40 +12,54 @@ export function getHomePathForRole(role) {
 }
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(readStoredUser);
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
-  const login = (userData) => {
-    setUser(userData);
+  const restoreSession = useCallback(async () => {
+    setAuthLoading(true);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(userData));
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
     } catch {
       return;
     }
+    try {
+      const data = await authApi.me();
+      setUser(data?.user || null);
+    } catch {
+      setUser(null);
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    restoreSession();
+  }, [restoreSession]);
+
+  const login = (userData) => {
+    setUser(userData || null);
   };
 
-  const logout = () => {
+  const logout = async () => {
     setUser(null);
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      return;
+    }
+    try {
+      await authApi.logout();
     } catch {
       return;
     }
   };
 
   const updateUser = (updatedData) => {
-    setUser((prev) => {
-      const next = { ...prev, ...updatedData };
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        return next;
-      }
-      return next;
-    });
+    setUser((prev) => (prev ? { ...prev, ...updatedData } : updatedData));
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, updateUser }}>
+    <AuthContext.Provider value={{ user, authLoading, login, logout, updateUser, restoreSession }}>
       {children}
     </AuthContext.Provider>
   );
