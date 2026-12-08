@@ -23,7 +23,7 @@
   box-sizing: border-box;
 }
 
-.landing-page a {
+.landing-page :where(a) {
   color: inherit;
   text-decoration: none;
 }
@@ -1049,8 +1049,20 @@
 .final-cta h2 { margin-top: 9px; color: #fffaf5; font-size: 31px; letter-spacing: -0.6px; }
 .final-cta p { margin: 7px 0 0; color: #e3d4d1; font-size: 11px; }
 .final-cta-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; flex-shrink: 0; }
-.button-light { min-height: 41px; padding: 0 15px; color: #5e3540; background: #fffaf5; font-size: 10px; }
-.button-light:hover { background: #f2e8dd; }
+.landing-page .button-light {
+  min-height: 44px;
+  padding: 0 20px;
+  color: #512b35;
+  background: #fffaf5;
+  border-color: rgba(255, 250, 245, 0.9);
+  box-shadow: 0 6px 18px rgba(34, 15, 20, 0.22);
+  font-size: 12px;
+}
+.landing-page .button-light:hover {
+  color: #512b35;
+  background: #f5ebe0;
+  box-shadow: 0 8px 22px rgba(34, 15, 20, 0.28);
+}
 .final-signin { color: #eadbd6 !important; font-size: 9px; }
 .final-signin:hover { text-decoration: underline !important; }
 
