@@ -267,6 +267,8 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/student-profile.html" element={<Navigate to="/student-profile" replace />} />
+        <Route path="/student-profile-concept.html" element={<Navigate to="/student-profile" replace />} />
         <Route
           path="/student-dashboard"
           element={
