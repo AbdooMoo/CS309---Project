@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { MessageSquare, Search, Star, Trash2, X } from 'lucide-react';
 import { reviewsApi } from '../../../services/api';
 import ConfirmationModal from './ConfirmationModal';
+import Pagination, { usePagination } from '../../../components/Pagination';
 import { matchesSearch, normalizeText } from '../utils/adminHelpers';
 
 export default function ReviewsManagement({
@@ -53,6 +54,13 @@ export default function ReviewsManagement({
       );
     });
   }, [reviews, courseFilter, ratingFilter, searchQuery]);
+
+  const {
+    currentPage,
+    setCurrentPage,
+    paginatedItems: paginatedReviews,
+    totalItems: totalReviewsCount,
+  } = usePagination(filteredReviews, 8, [courseFilter, ratingFilter, searchQuery]);
 
   const hasActiveFilters =
     Boolean(searchQuery) || courseFilter !== 'all' || ratingFilter !== 'all';
@@ -175,7 +183,7 @@ export default function ReviewsManagement({
                 </tr>
               </thead>
               <tbody>
-                {filteredReviews.map((r) => {
+                {paginatedReviews.map((r) => {
                   const stu = r.studentDetails || {};
                   const stuName = stu.fullName || r.author || 'Student';
                   const stuId = stu.universityId || r.studentId || '-';
@@ -233,6 +241,13 @@ export default function ReviewsManagement({
             </table>
           </div>
         )}
+        <Pagination
+          currentPage={currentPage}
+          totalItems={totalReviewsCount}
+          itemsPerPage={8}
+          onPageChange={setCurrentPage}
+          itemLabel="reviews"
+        />
       </section>
 
       <ConfirmationModal

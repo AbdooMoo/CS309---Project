@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { sessionsApi } from '../../../services/api';
 import ConfirmationModal from './ConfirmationModal';
+import Pagination, { usePagination } from '../../../components/Pagination';
 import { formatDateTime, matchesSearch, normalizeText } from '../utils/adminHelpers';
 
 const EMPTY_SESSION = {
@@ -96,6 +97,13 @@ export default function SessionsManagement({
       );
     });
   }, [sessions, courseFilter, instructorFilter, dateFilter, statusFilter, searchQuery]);
+
+  const {
+    currentPage,
+    setCurrentPage,
+    paginatedItems: paginatedSessions,
+    totalItems: totalSessionsCount,
+  } = usePagination(filteredSessions, 10, [courseFilter, instructorFilter, dateFilter, statusFilter, searchQuery]);
 
   const sessionRecords = useMemo(() => {
     if (!selectedSession) return [];
@@ -487,7 +495,7 @@ export default function SessionsManagement({
                 </tr>
               </thead>
               <tbody>
-                {filteredSessions.map((s) => (
+                {paginatedSessions.map((s) => (
                   <tr key={s._id}>
                     <td>
                       <span className="admin-code-pill">{s.courseCode}</span>
@@ -560,6 +568,13 @@ export default function SessionsManagement({
             </table>
           </div>
         )}
+        <Pagination
+          currentPage={currentPage}
+          totalItems={totalSessionsCount}
+          itemsPerPage={10}
+          onPageChange={setCurrentPage}
+          itemLabel="sessions"
+        />
       </section>
 
       {selectedSession && (

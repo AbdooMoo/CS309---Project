@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { attendanceApi } from '../../../services/api';
 import ConfirmationModal from './ConfirmationModal';
+import Pagination, { usePagination } from '../../../components/Pagination';
 import { formatDateTime, matchesSearch, normalizeText } from '../utils/adminHelpers';
 
 const EMPTY_RECORD = {
@@ -79,6 +80,13 @@ export default function AttendanceManagement({
       );
     });
   }, [records, courseFilter, statusFilter, searchQuery]);
+
+  const {
+    currentPage,
+    setCurrentPage,
+    paginatedItems: paginatedRecords,
+    totalItems: totalRecordsCount,
+  } = usePagination(filteredRecords, 10, [courseFilter, statusFilter, searchQuery]);
 
   const hasActiveFilters =
     Boolean(searchQuery) || courseFilter !== 'all' || statusFilter !== 'all';
@@ -434,7 +442,7 @@ export default function AttendanceManagement({
                 </tr>
               </thead>
               <tbody>
-                {filteredRecords.map((r) => (
+                {paginatedRecords.map((r) => (
                   <tr key={r._id}>
                     <td>
                       <span className="admin-cell-truncate" title={r.studentName}>
@@ -503,6 +511,13 @@ export default function AttendanceManagement({
             </table>
           </div>
         )}
+        <Pagination
+          currentPage={currentPage}
+          totalItems={totalRecordsCount}
+          itemsPerPage={10}
+          onPageChange={setCurrentPage}
+          itemLabel="records"
+        />
       </section>
 
       <ConfirmationModal
