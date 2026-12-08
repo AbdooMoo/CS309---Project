@@ -39,6 +39,8 @@ export default function CourseManagement({
   const navigate = useNavigate();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [searching, setSearching] = useState(false);
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -72,25 +74,35 @@ export default function CourseManagement({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [courses]);
 
+  const executeSearch = async (nextQuery) => {
+    const trimmed = String(nextQuery || '').trim();
+    setSearching(true);
+    try {
+      const data = await coursesApi.getAll({ search: trimmed });
+      setCourses(Array.isArray(data) ? data : []);
+      setAppliedSearch(trimmed);
+    } catch (error) {
+      if (onNotify) onNotify('error', error?.message || 'Failed to search courses.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
   const filteredCourses = useMemo(() => {
     return courses.filter((c) => {
-      const deptMatch =
+      return (
         departmentFilter === 'all' ||
-        normalizeText(c.department) === normalizeText(departmentFilter);
-      if (!deptMatch) return false;
-      return matchesSearch(
-        [c.code, c.name, c.department, c.instructorName, c.instructorEmail],
-        searchQuery
+        normalizeText(c.department) === normalizeText(departmentFilter)
       );
     });
-  }, [courses, departmentFilter, searchQuery]);
+  }, [courses, departmentFilter]);
 
   const {
     currentPage,
     setCurrentPage,
     paginatedItems: paginatedCourses,
     totalItems: totalCoursesCount,
-  } = usePagination(filteredCourses, 10, [departmentFilter, searchQuery]);
+  } = usePagination(filteredCourses, 10, [departmentFilter, appliedSearch]);
 
   const courseSessions = useMemo(() => {
     if (!selectedCourse) return [];
@@ -221,27 +233,45 @@ export default function CourseManagement({
         </div>
 
         <div className="admin-controls-bar">
-          <div className="admin-search-box">
-            <Search size={16} className="admin-search-icon" aria-hidden="true" />
-            <input
-              type="search"
-              className="admin-search-input"
-              placeholder="Search code, course name, department, or instructor..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search courses"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="admin-search-clear"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
+          <form
+            className="admin-search-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              executeSearch(searchQuery);
+            }}
+          >
+            <div className="admin-search-box">
+              <Search size={16} className="admin-search-icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="admin-search-input"
+                placeholder="Search code, course name, department, or instructor..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search courses"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="admin-search-clear"
+                  onClick={() => {
+                    setSearchQuery('');
+                    if (appliedSearch) executeSearch('');
+                  }}
+                  aria-label="Clear search"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm admin-search-submit"
+              disabled={searching}
+            >
+              {searching ? 'Searching...' : 'Search'}
+            </button>
+          </form>
 
           <div className="admin-filters-group">
             <select
@@ -258,13 +288,14 @@ export default function CourseManagement({
               ))}
             </select>
 
-            {(searchQuery || departmentFilter !== 'all') && (
+            {(appliedSearch || departmentFilter !== 'all') && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
                   setSearchQuery('');
                   setDepartmentFilter('all');
+                  if (appliedSearch) executeSearch('');
                 }}
               >
                 Clear Filters
@@ -386,17 +417,18 @@ export default function CourseManagement({
           <div className="admin-empty-box">
             <BookOpen size={24} aria-hidden="true" />
             <p>
-              {searchQuery || departmentFilter !== 'all'
+              {appliedSearch || departmentFilter !== 'all'
                 ? 'No courses match your search or department filter.'
                 : 'No courses available.'}
             </p>
-            {(searchQuery || departmentFilter !== 'all') && (
+            {(appliedSearch || departmentFilter !== 'all') && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
                   setSearchQuery('');
                   setDepartmentFilter('all');
+                  if (appliedSearch) executeSearch('');
                 }}
               >
                 Reset Filters

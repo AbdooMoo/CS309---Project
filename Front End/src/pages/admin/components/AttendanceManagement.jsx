@@ -31,6 +31,8 @@ export default function AttendanceManagement({
   onNotify,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [searching, setSearching] = useState(false);
   const [courseFilter, setCourseFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
 
@@ -53,6 +55,20 @@ export default function AttendanceManagement({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [courses, records]);
 
+  const executeSearch = async (nextQuery) => {
+    const trimmed = String(nextQuery || '').trim();
+    setSearching(true);
+    try {
+      const data = await attendanceApi.getAll({ search: trimmed });
+      setRecords(Array.isArray(data) ? data : []);
+      setAppliedSearch(trimmed);
+    } catch (error) {
+      if (onNotify) onNotify('error', error?.message || 'Failed to search attendance records.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
       if (
@@ -67,34 +83,25 @@ export default function AttendanceManagement({
       ) {
         return false;
       }
-      return matchesSearch(
-        [
-          r.studentName,
-          r.studentId,
-          r.courseCode,
-          r.sessionId,
-          r.status,
-          r.verificationMethod,
-        ],
-        searchQuery
-      );
+      return true;
     });
-  }, [records, courseFilter, statusFilter, searchQuery]);
+  }, [records, courseFilter, statusFilter]);
 
   const {
     currentPage,
     setCurrentPage,
     paginatedItems: paginatedRecords,
     totalItems: totalRecordsCount,
-  } = usePagination(filteredRecords, 10, [courseFilter, statusFilter, searchQuery]);
+  } = usePagination(filteredRecords, 10, [courseFilter, statusFilter, appliedSearch]);
 
   const hasActiveFilters =
-    Boolean(searchQuery) || courseFilter !== 'all' || statusFilter !== 'all';
+    Boolean(appliedSearch) || courseFilter !== 'all' || statusFilter !== 'all';
 
   const resetFilters = () => {
     setSearchQuery('');
     setCourseFilter('all');
     setStatusFilter('all');
+    if (appliedSearch) executeSearch('');
   };
 
   const resetForm = () => {
@@ -204,27 +211,45 @@ export default function AttendanceManagement({
         </div>
 
         <div className="admin-controls-bar">
-          <div className="admin-search-box">
-            <Search size={16} className="admin-search-icon" aria-hidden="true" />
-            <input
-              type="search"
-              className="admin-search-input"
-              placeholder="Search student name, student ID, or course code..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search attendance records"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="admin-search-clear"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
+          <form
+            className="admin-search-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              executeSearch(searchQuery);
+            }}
+          >
+            <div className="admin-search-box">
+              <Search size={16} className="admin-search-icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="admin-search-input"
+                placeholder="Search student name, student ID, or course code..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search attendance records"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="admin-search-clear"
+                  onClick={() => {
+                    setSearchQuery('');
+                    if (appliedSearch) executeSearch('');
+                  }}
+                  aria-label="Clear search"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm admin-search-submit"
+              disabled={searching}
+            >
+              {searching ? 'Searching...' : 'Search'}
+            </button>
+          </form>
 
           <div className="admin-filters-group">
             <select

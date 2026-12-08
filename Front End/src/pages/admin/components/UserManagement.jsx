@@ -53,6 +53,8 @@ export default function UserManagement({
 
   const [roleFilter, setRoleFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [searching, setSearching] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [userForm, setUserForm] = useState(EMPTY_USER);
@@ -95,31 +97,32 @@ export default function UserManagement({
     return counts;
   }, [users]);
 
+  const executeSearch = async (nextQuery) => {
+    const trimmed = String(nextQuery || '').trim();
+    setSearching(true);
+    try {
+      const data = await usersApi.getAll({ search: trimmed });
+      setUsers(Array.isArray(data) ? data : []);
+      setAppliedSearch(trimmed);
+    } catch (error) {
+      if (onNotify) onNotify('error', error?.message || 'Failed to search users.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
-      const roleMatch =
-        roleFilter === 'all' || normalizeText(u.role) === roleFilter;
-      if (!roleMatch) return false;
-      return matchesSearch(
-        [
-          u.fullName,
-          u.universityId,
-          u.email,
-          u.department,
-          u.role,
-          formatRoleLabel(u.role),
-        ],
-        searchQuery
-      );
+      return roleFilter === 'all' || normalizeText(u.role) === roleFilter;
     });
-  }, [users, roleFilter, searchQuery]);
+  }, [users, roleFilter]);
 
   const {
     currentPage,
     setCurrentPage,
     paginatedItems: paginatedUsers,
     totalItems: totalUsersCount,
-  } = usePagination(filteredUsers, 10, [roleFilter, searchQuery]);
+  } = usePagination(filteredUsers, 10, [roleFilter, appliedSearch]);
 
   const instructorCourses = useMemo(() => {
     if (!selectedUser || normalizeText(selectedUser.role) !== 'instructor') {
@@ -356,27 +359,45 @@ export default function UserManagement({
             ))}
           </div>
 
-          <div className="admin-search-box">
-            <Search size={16} className="admin-search-icon" aria-hidden="true" />
-            <input
-              type="search"
-              className="admin-search-input"
-              placeholder="Search name, ID, email, department, or role..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search users"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="admin-search-clear"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
+          <form
+            className="admin-search-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              executeSearch(searchQuery);
+            }}
+          >
+            <div className="admin-search-box">
+              <Search size={16} className="admin-search-icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="admin-search-input"
+                placeholder="Search name, ID, email, department, or role..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search users"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="admin-search-clear"
+                  onClick={() => {
+                    setSearchQuery('');
+                    if (appliedSearch) executeSearch('');
+                  }}
+                  aria-label="Clear search"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm admin-search-submit"
+              disabled={searching}
+            >
+              {searching ? 'Searching...' : 'Search'}
+            </button>
+          </form>
         </div>
 
         {showForm && (
@@ -537,17 +558,18 @@ export default function UserManagement({
           <div className="admin-empty-box">
             <Users size={24} aria-hidden="true" />
             <p>
-              {searchQuery || roleFilter !== 'all'
+              {appliedSearch || roleFilter !== 'all'
                 ? 'No users match the selected filter or search query.'
                 : 'No users found in the system.'}
             </p>
-            {(searchQuery || roleFilter !== 'all') && (
+            {(appliedSearch || roleFilter !== 'all') && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
                   setSearchQuery('');
                   setRoleFilter('all');
+                  if (appliedSearch) executeSearch('');
                 }}
               >
                 Reset Filters

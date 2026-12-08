@@ -15,6 +15,8 @@ export default function ReviewsManagement({
 }) {
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [searching, setSearching] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
   const [courseFilter, setCourseFilter] = useState('all');
   const [ratingFilter, setRatingFilter] = useState('all');
@@ -41,6 +43,20 @@ export default function ReviewsManagement({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [courses]);
 
+  const executeSearch = async (nextQuery) => {
+    const trimmed = String(nextQuery || '').trim();
+    setSearching(true);
+    try {
+      const data = await reviewsApi.getAll({ includeAll: true, search: trimmed });
+      setReviews(Array.isArray(data) ? data : []);
+      setAppliedSearch(trimmed);
+    } catch (error) {
+      if (onNotify) onNotify('error', error?.message || 'Failed to search reviews.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
   const filteredReviews = useMemo(() => {
     return reviews.filter((r) => {
       const reviewStatus = r.status || 'Pending Approval';
@@ -56,39 +72,26 @@ export default function ReviewsManagement({
       if (ratingFilter !== 'all' && Number(r.rating) !== Number(ratingFilter)) {
         return false;
       }
-      const stu = r.studentDetails || {};
-      return matchesSearch(
-        [
-          stu.fullName,
-          stu.universityId,
-          stu.email,
-          stu.department,
-          stu.academicYear,
-          r.author,
-          r.studentId,
-          r.course,
-          r.comment,
-        ],
-        searchQuery
-      );
+      return true;
     });
-  }, [reviews, statusFilter, courseFilter, ratingFilter, searchQuery]);
+  }, [reviews, statusFilter, courseFilter, ratingFilter]);
 
   const {
     currentPage,
     setCurrentPage,
     paginatedItems: paginatedReviews,
     totalItems: totalReviewsCount,
-  } = usePagination(filteredReviews, 8, [statusFilter, courseFilter, ratingFilter, searchQuery]);
+  } = usePagination(filteredReviews, 8, [statusFilter, courseFilter, ratingFilter, appliedSearch]);
 
   const hasActiveFilters =
-    Boolean(searchQuery) || statusFilter !== 'all' || courseFilter !== 'all' || ratingFilter !== 'all';
+    Boolean(appliedSearch) || statusFilter !== 'all' || courseFilter !== 'all' || ratingFilter !== 'all';
 
   const resetFilters = () => {
     setSearchQuery('');
     setStatusFilter('all');
     setCourseFilter('all');
     setRatingFilter('all');
+    if (appliedSearch) executeSearch('');
   };
 
   const handleUpdateStatus = async (review, nextStatus) => {
@@ -163,26 +166,44 @@ export default function ReviewsManagement({
         </div>
 
         <div className="admin-toolbar">
-          <div className="admin-search-box">
-            <Search size={16} className="admin-search-icon" aria-hidden="true" />
-            <input
-              type="text"
-              className="admin-search-input"
-              placeholder="Search by student name, ID, email, course, or comment..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="admin-search-clear"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
+          <form
+            className="admin-search-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              executeSearch(searchQuery);
+            }}
+          >
+            <div className="admin-search-box">
+              <Search size={16} className="admin-search-icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="admin-search-input"
+                placeholder="Search by student name, ID, email, course, or comment..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="admin-search-clear"
+                  onClick={() => {
+                    setSearchQuery('');
+                    if (appliedSearch) executeSearch('');
+                  }}
+                  aria-label="Clear search"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm admin-search-submit"
+              disabled={searching}
+            >
+              {searching ? 'Searching...' : 'Search'}
+            </button>
+          </form>
           <div className="admin-filter-group">
             <select
               className="admin-filter-select"

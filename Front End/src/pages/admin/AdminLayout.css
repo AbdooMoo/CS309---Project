@@ -1141,13 +1141,25 @@
   color: #ffffff;
 }
 
+.admin-search-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 280px;
+  max-width: 520px;
+}
+
 .admin-search-box {
   position: relative;
   display: flex;
   align-items: center;
-  min-width: 260px;
+  min-width: 200px;
   flex: 1;
-  max-width: 420px;
+}
+
+.admin-search-submit {
+  flex-shrink: 0;
 }
 
 .admin-search-icon {
