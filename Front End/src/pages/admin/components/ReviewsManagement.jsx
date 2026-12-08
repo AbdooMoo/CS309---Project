@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { MessageSquare, Search, Star, Trash2, X } from 'lucide-react';
+import { Check, MessageSquare, Search, Star, Trash2, X, XCircle } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
 import { reviewsApi } from '../../../services/api';
 import ConfirmationModal from './ConfirmationModal';
 import Pagination, { usePagination } from '../../../components/Pagination';
@@ -12,11 +13,25 @@ export default function ReviewsManagement({
   loading,
   onNotify,
 }) {
+  const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [courseFilter, setCourseFilter] = useState('all');
   const [ratingFilter, setRatingFilter] = useState('all');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [updatingId, setUpdatingId] = useState(null);
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: reviews.length, pending: 0, approved: 0, rejected: 0 };
+    reviews.forEach((r) => {
+      const st = r.status || 'Pending Approval';
+      if (st === 'Approved') counts.approved += 1;
+      else if (st === 'Rejected') counts.rejected += 1;
+      else counts.pending += 1;
+    });
+    return counts;
+  }, [reviews]);
 
   const courseOptions = useMemo(() => {
     const set = new Set();
@@ -28,6 +43,10 @@ export default function ReviewsManagement({
 
   const filteredReviews = useMemo(() => {
     return reviews.filter((r) => {
+      const reviewStatus = r.status || 'Pending Approval';
+      if (statusFilter !== 'all' && reviewStatus !== statusFilter) {
+        return false;
+      }
       if (
         courseFilter !== 'all' &&
         !normalizeText(r.course).includes(normalizeText(courseFilter))
@@ -53,22 +72,48 @@ export default function ReviewsManagement({
         searchQuery
       );
     });
-  }, [reviews, courseFilter, ratingFilter, searchQuery]);
+  }, [reviews, statusFilter, courseFilter, ratingFilter, searchQuery]);
 
   const {
     currentPage,
     setCurrentPage,
     paginatedItems: paginatedReviews,
     totalItems: totalReviewsCount,
-  } = usePagination(filteredReviews, 8, [courseFilter, ratingFilter, searchQuery]);
+  } = usePagination(filteredReviews, 8, [statusFilter, courseFilter, ratingFilter, searchQuery]);
 
   const hasActiveFilters =
-    Boolean(searchQuery) || courseFilter !== 'all' || ratingFilter !== 'all';
+    Boolean(searchQuery) || statusFilter !== 'all' || courseFilter !== 'all' || ratingFilter !== 'all';
 
   const resetFilters = () => {
     setSearchQuery('');
+    setStatusFilter('all');
     setCourseFilter('all');
     setRatingFilter('all');
+  };
+
+  const handleUpdateStatus = async (review, nextStatus) => {
+    if (!review?._id || updatingId) return;
+    setUpdatingId(review._id);
+    try {
+      const updated = await reviewsApi.updateStatus(review._id, {
+        status: nextStatus,
+        adminId: user?._id,
+      });
+      setReviews((prev) =>
+        prev.map((item) => (item._id === review._id ? updated : item))
+      );
+      const stuName = review.studentDetails?.fullName || review.author || 'Student';
+      if (onNotify) {
+        onNotify(
+          'success',
+          `Review from ${stuName} ${nextStatus === 'Approved' ? 'approved and published' : 'rejected'}.`
+        );
+      }
+    } catch (error) {
+      if (onNotify) onNotify('error', error.message || 'Failed to update review status.');
+    } finally {
+      setUpdatingId(null);
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -92,8 +137,29 @@ export default function ReviewsManagement({
         <div className="admin-panel-header">
           <div>
             <h2>Student Reviews ({filteredReviews.length})</h2>
-            <p>View student feedback with full student details and manage review records</p>
+            <p>Review pending feedback and approve or reject reviews before public display</p>
           </div>
+        </div>
+
+        <div className="admin-filter-tabs" role="tablist" aria-label="Filter reviews by approval status">
+          {[
+            { id: 'all', label: 'All Reviews', count: statusCounts.all },
+            { id: 'Pending Approval', label: 'Pending Approval', count: statusCounts.pending },
+            { id: 'Approved', label: 'Approved', count: statusCounts.approved },
+            { id: 'Rejected', label: 'Rejected', count: statusCounts.rejected },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === tab.id}
+              className={`admin-filter-tab${statusFilter === tab.id ? ' is-active' : ''}`}
+              onClick={() => setStatusFilter(tab.id)}
+            >
+              <span>{tab.label}</span>
+              <span className="admin-tab-count">{tab.count}</span>
+            </button>
+          ))}
         </div>
 
         <div className="admin-toolbar">
@@ -178,6 +244,7 @@ export default function ReviewsManagement({
                   <th>Course</th>
                   <th>Rating</th>
                   <th>Comment</th>
+                  <th>Status</th>
                   <th>Date</th>
                   <th className="admin-actions-col">Actions</th>
                 </tr>
@@ -187,6 +254,14 @@ export default function ReviewsManagement({
                   const stu = r.studentDetails || {};
                   const stuName = stu.fullName || r.author || 'Student';
                   const stuId = stu.universityId || r.studentId || '-';
+                  const reviewStatus = r.status || 'Pending Approval';
+                  const statusTone =
+                    reviewStatus === 'Approved'
+                      ? 'status-active'
+                      : reviewStatus === 'Rejected'
+                      ? 'status-inactive'
+                      : 'status-upcoming';
+                  const isBusy = updatingId === r._id;
                   return (
                     <tr key={r._id}>
                       <td>
@@ -215,12 +290,42 @@ export default function ReviewsManagement({
                         </span>
                       </td>
                       <td style={{ maxWidth: '280px' }}>{r.comment}</td>
+                      <td>
+                        <span className={`admin-badge ${statusTone}`}>
+                          {reviewStatus}
+                        </span>
+                      </td>
                       <td style={{ whiteSpace: 'nowrap' }}>{r.date || '-'}</td>
                       <td className="admin-actions-cell">
                         <div className="admin-row-actions">
+                          {reviewStatus !== 'Approved' && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm admin-action-btn"
+                              disabled={isBusy}
+                              onClick={() => handleUpdateStatus(r, 'Approved')}
+                              aria-label={`Approve review by ${stuName}`}
+                            >
+                              <Check size={14} aria-hidden="true" />
+                              <span>{isBusy ? 'Saving...' : 'Approve'}</span>
+                            </button>
+                          )}
+                          {reviewStatus !== 'Rejected' && (
+                            <button
+                              type="button"
+                              className="btn btn-danger-outline btn-sm admin-action-btn"
+                              disabled={isBusy}
+                              onClick={() => handleUpdateStatus(r, 'Rejected')}
+                              aria-label={`Reject review by ${stuName}`}
+                            >
+                              <XCircle size={14} aria-hidden="true" />
+                              <span>{isBusy ? 'Saving...' : 'Reject'}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="btn btn-danger-outline btn-sm admin-action-btn"
+                            disabled={isBusy}
                             onClick={() =>
                               setPendingDelete({
                                 id: r._id,

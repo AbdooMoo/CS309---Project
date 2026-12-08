@@ -86,7 +86,7 @@ export default function AdminDashboard({ onLogout, defaultSection = 'overview' }
         coursesApi.getAll(),
         sessionsApi.getAll(),
         attendanceApi.getAll(),
-        reviewsApi.getAll().catch(() => []),
+        reviewsApi.getAll({ includeAll: true }).catch(() => []),
       ]);
       setUsers(Array.isArray(u) ? u : []);
       setCourses(Array.isArray(c) ? c : []);
