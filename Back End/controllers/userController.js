@@ -16,6 +16,7 @@ import {
   sendPasswordResetEmail,
   isEmailConfigured,
 } from '../utils/mailer.js';
+import { validateProfileImagePayload } from '../utils/imageValidation.js';
 import {
   signAuthToken,
   setAuthCookie,
@@ -678,6 +679,14 @@ export async function updateUserProfile(req, res) {
       if (Object.prototype.hasOwnProperty.call(req.body, field)) {
         updates[field] = req.body[field];
       }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(updates, 'profilePicture')) {
+      const imageValidation = validateProfileImagePayload(updates.profilePicture);
+      if (!imageValidation.valid) {
+        return res.status(imageValidation.status || 400).json({ message: imageValidation.message });
+      }
+      updates.profilePicture = imageValidation.value;
     }
 
     if (isAdmin && req.body.password) {
