@@ -1,8 +1,10 @@
 import { describe, it, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import nodemailer from 'nodemailer';
 
 import User from '../models/User.js';
 import OtpToken from '../models/OtpToken.js';
+import PendingRegistration from '../models/PendingRegistration.js';
 import PasswordResetToken from '../models/PasswordResetToken.js';
 import Review from '../models/Review.js';
 import {
@@ -27,6 +29,7 @@ import {
 import {
   registerUser,
   verifyUserEmail,
+  resendVerification,
   loginUser,
   resetPassword,
   updateUserApproval,
@@ -321,6 +324,218 @@ describe('Auth & Authorization Controllers', () => {
     assert.equal(instructorDoc.isVerified, true);
     assert.ok(otpDoc.usedAt);
     assert.equal(resGoodOtp.cookies[AUTH_COOKIE_NAME], undefined);
+  });
+
+  it('defers User creation during registerUser until OTP verification succeeds', async () => {
+    const prevHost = process.env.SMTP_HOST;
+    process.env.SMTP_HOST = 'localhost';
+
+    try {
+      const sentEmails = [];
+      let pendingStore = null;
+      let otpStore = null;
+
+      mock.method(nodemailer, 'createTransport', () => ({
+        sendMail: async (mail) => {
+          sentEmails.push(mail);
+        },
+      }));
+      mock.method(User, 'findOne', async () => null);
+      const userCreateMock = mock.method(User, 'create', async (doc) => ({
+        _id: 'new-user-1',
+        ...doc,
+      }));
+      mock.method(PendingRegistration, 'findOne', (query) => {
+        if (query && typeof query.email === 'string' && !pendingStore) {
+          const empty = null;
+          return Object.assign(Promise.resolve(empty), { select: async () => empty });
+        }
+        return Object.assign(Promise.resolve(pendingStore), { select: async () => pendingStore });
+      });
+      mock.method(PendingRegistration, 'create', async (doc) => {
+        pendingStore = { _id: 'pending-1', ...doc, save: mock.fn(async () => {}) };
+        return pendingStore;
+      });
+      const pendingDeleteMock = mock.method(PendingRegistration, 'deleteOne', async () => {
+        pendingStore = null;
+        return { deletedCount: 1 };
+      });
+      mock.method(OtpToken, 'updateMany', async () => ({ modifiedCount: 0 }));
+      mock.method(OtpToken, 'create', async (doc) => {
+        otpStore = { _id: 'otp-reg-1', ...doc, save: mock.fn(async () => {}) };
+        return otpStore;
+      });
+
+      const resReg = createMockRes();
+      await registerUser(
+        {
+          body: {
+            fullName: 'Sara Hassan',
+            email: 'sara@science.cu.edu.eg',
+            password: 'Valid@123',
+            accountType: 'student',
+            universityId: '20240011',
+            department: 'Computer Science',
+            academicYear: '2nd Year (Sophomore)',
+          },
+        },
+        resReg
+      );
+
+      assert.equal(resReg.statusCode, 201);
+      assert.equal(userCreateMock.mock.callCount(), 0);
+      assert.ok(pendingStore);
+      assert.equal(isBcryptHash(pendingStore.password), true);
+      assert.equal(sentEmails.length, 1);
+
+      const otpMatch = sentEmails[0].text.match(/\b(\d{6})\b/);
+      assert.ok(otpMatch, 'OTP email should contain a 6-digit code');
+      const sentOtp = otpMatch[1];
+
+      mock.method(OtpToken, 'findOne', () => ({
+        sort: async () => otpStore,
+      }));
+
+      const resBad = createMockRes();
+      await verifyUserEmail(
+        { body: { email: 'sara@science.cu.edu.eg', code: '000000' } },
+        resBad
+      );
+      assert.equal(resBad.statusCode, 400);
+      assert.equal(userCreateMock.mock.callCount(), 0);
+
+      const resVerify = createMockRes();
+      await verifyUserEmail(
+        { body: { email: 'sara@science.cu.edu.eg', code: sentOtp } },
+        resVerify
+      );
+      assert.equal(resVerify.statusCode, 200);
+      assert.equal(userCreateMock.mock.callCount(), 1);
+      assert.equal(resVerify.body.user.isVerified, true);
+      assert.equal(resVerify.body.user.email, 'sara@science.cu.edu.eg');
+      assert.equal(pendingDeleteMock.mock.callCount(), 1);
+      assert.ok(resVerify.cookies[AUTH_COOKIE_NAME]);
+    } finally {
+      if (prevHost === undefined) delete process.env.SMTP_HOST;
+      else process.env.SMTP_HOST = prevHost;
+    }
+  });
+
+  it('cleans up pending registration if sending verification email fails and blocks login until verified', async () => {
+    const prevHost = process.env.SMTP_HOST;
+    process.env.SMTP_HOST = 'localhost';
+
+    try {
+      mock.method(User, 'findOne', () => {
+        const result = null;
+        return Object.assign(Promise.resolve(result), { select: async () => result });
+      });
+      mock.method(PendingRegistration, 'findOne', async () => null);
+      mock.method(PendingRegistration, 'create', async (doc) => ({ _id: 'p-fail', ...doc }));
+      const deletePendingMock = mock.method(PendingRegistration, 'deleteOne', async () => ({
+        deletedCount: 1,
+      }));
+      mock.method(OtpToken, 'updateMany', async () => ({ modifiedCount: 0 }));
+      mock.method(OtpToken, 'create', async (doc) => ({ _id: 'otp-fail', ...doc }));
+      const deleteOtpMock = mock.method(OtpToken, 'deleteOne', async () => ({ deletedCount: 1 }));
+      mock.method(nodemailer, 'createTransport', () => ({
+        sendMail: async () => {
+          throw new Error('SMTP connection refused');
+        },
+      }));
+
+      const resFail = createMockRes();
+      await registerUser(
+        {
+          body: {
+            fullName: 'Mail Fail',
+            email: 'fail@science.cu.edu.eg',
+            password: 'Valid@123',
+            accountType: 'student',
+          },
+        },
+        resFail
+      );
+      assert.equal(resFail.statusCode, 500);
+      assert.equal(deletePendingMock.mock.callCount(), 1);
+      assert.equal(deleteOtpMock.mock.callCount(), 1);
+
+      const pendingHash = await hashPassword('Pending@123');
+      const pendingUser = {
+        _id: 'p-login',
+        email: 'unverified@science.cu.edu.eg',
+        password: pendingHash,
+        fullName: 'Unverified User',
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      };
+      mock.method(PendingRegistration, 'findOne', () => ({
+        select: async () => pendingUser,
+      }));
+
+      const resPendingLogin = createMockRes();
+      await loginUser(
+        { body: { email: 'unverified@science.cu.edu.eg', password: 'Pending@123' } },
+        resPendingLogin
+      );
+      assert.equal(resPendingLogin.statusCode, 403);
+      assert.equal(resPendingLogin.body.requiresVerification, true);
+
+      const resWrongPendingLogin = createMockRes();
+      await loginUser(
+        { body: { email: 'unverified@science.cu.edu.eg', password: 'WrongPassword' } },
+        resWrongPendingLogin
+      );
+      assert.equal(resWrongPendingLogin.statusCode, 401);
+    } finally {
+      if (prevHost === undefined) delete process.env.SMTP_HOST;
+      else process.env.SMTP_HOST = prevHost;
+    }
+  });
+
+  it('supports resendVerification for pending registrations with cooldown', async () => {
+    const prevHost = process.env.SMTP_HOST;
+    process.env.SMTP_HOST = 'localhost';
+
+    try {
+      const pendingDoc = {
+        _id: 'p-resend',
+        email: 'resend@science.cu.edu.eg',
+        fullName: 'Resend Student',
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        save: mock.fn(async () => {}),
+      };
+
+      mock.method(User, 'findOne', async () => null);
+      mock.method(PendingRegistration, 'findOne', async () => pendingDoc);
+      mock.method(OtpToken, 'findOne', () => ({
+        sort: async () => ({ createdAt: new Date() }),
+      }));
+
+      const resCooldown = createMockRes();
+      await resendVerification({ body: { email: 'resend@science.cu.edu.eg' } }, resCooldown);
+      assert.equal(resCooldown.statusCode, 429);
+
+      mock.method(OtpToken, 'findOne', () => ({
+        sort: async () => ({ createdAt: new Date(Date.now() - 2 * 60 * 1000) }),
+      }));
+      mock.method(OtpToken, 'updateMany', async () => ({ modifiedCount: 1 }));
+      mock.method(OtpToken, 'create', async (doc) => ({ _id: 'otp-resend', ...doc }));
+      const sentMails = [];
+      mock.method(nodemailer, 'createTransport', () => ({
+        sendMail: async (mail) => {
+          sentMails.push(mail);
+        },
+      }));
+
+      const resResend = createMockRes();
+      await resendVerification({ body: { email: 'resend@science.cu.edu.eg' } }, resResend);
+      assert.equal(resResend.statusCode, 200);
+      assert.equal(sentMails.length, 1);
+      assert.equal(pendingDoc.save.mock.callCount(), 1);
+    } finally {
+      if (prevHost === undefined) delete process.env.SMTP_HOST;
+      else process.env.SMTP_HOST = prevHost;
+    }
   });
 
   it('prevents non-admin privilege escalation in updateUserProfile and supports admin instructor approval', async () => {
