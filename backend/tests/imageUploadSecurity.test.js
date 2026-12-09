@@ -12,7 +12,7 @@ import {
   estimateDataUrlBytes,
   validateImageFile,
   processProfileImage,
-} from '../../Front End/src/utils/imageUpload.js';
+} from '../../frontend/src/utils/imageUpload.js';
 
 function createJpegBuffer(extraBytes = 32) {
   const header = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
