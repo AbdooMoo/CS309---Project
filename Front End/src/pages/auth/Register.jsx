@@ -49,6 +49,7 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resendLoading, setResendLoading] = useState(false);
   const [pendingApproval, setPendingApproval] = useState(false);
+  const [devPreviewUrl, setDevPreviewUrl] = useState('');
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -250,7 +251,7 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
     setFeedback(null);
 
     try {
-      await authApi.register({
+      const res = await authApi.register({
         fullName: formData.fullName,
         email: formData.email,
         universityId: formData.universityId,
@@ -262,6 +263,7 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
       });
       setVerificationStep(true);
       setVerificationCode('');
+      setDevPreviewUrl(res?.previewUrl || '');
       setResendCooldown(60);
       setFeedback({
         type: 'success',
@@ -328,6 +330,7 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
     setFeedback(null);
     try {
       const res = await authApi.resendVerification({ email: formData.email });
+      setDevPreviewUrl(res?.previewUrl || '');
       setResendCooldown(60);
       setFeedback({
         type: 'success',
@@ -504,6 +507,14 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
                   <span className="verify-hint">
                     Please check your inbox at <strong>{formData.email}</strong> and enter the 6-digit verification code.
                   </span>
+                  {devPreviewUrl && (
+                    <span className="verify-hint" style={{ display: 'block', marginTop: '0.25rem' }}>
+                      Test inbox:{' '}
+                      <a href={devPreviewUrl} target="_blank" rel="noreferrer" className="terms-link">
+                        Open verification email
+                      </a>
+                    </span>
+                  )}
                 </div>
 
                 <button
@@ -544,6 +555,7 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
                     onClick={() => {
                       setVerificationStep(false);
                       setVerificationCode('');
+                      setDevPreviewUrl('');
                       setFeedback(null);
                     }}
                   >

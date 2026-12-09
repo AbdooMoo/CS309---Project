@@ -71,7 +71,7 @@ async function createAndSendOtp(email, fullName) {
   });
 
   try {
-    await sendOtpEmail({ to: cleanEmail, fullName, otp });
+    return await sendOtpEmail({ to: cleanEmail, fullName, otp });
   } catch (error) {
     await OtpToken.deleteOne({ _id: otpRecord._id });
     throw error;
@@ -159,14 +159,19 @@ export async function registerUser(req, res) {
       createdPending = await PendingRegistration.create(registrationPayload);
     }
 
-    await createAndSendOtp(cleanEmail, registrationPayload.fullName);
+    const mailResult = await createAndSendOtp(cleanEmail, registrationPayload.fullName);
 
-    return res.status(201).json({
+    const responseBody = {
       message: 'Verification code sent. Please check your email to complete registration.',
       email: cleanEmail,
       role: assignedRole,
       approvalStatus,
-    });
+    };
+    if (process.env.NODE_ENV !== 'production' && mailResult?.previewUrl) {
+      responseBody.previewUrl = mailResult.previewUrl;
+    }
+
+    return res.status(201).json(responseBody);
   } catch (error) {
     if (createdPending?._id) {
       await PendingRegistration.deleteOne({ _id: createdPending._id }).catch(() => {});
@@ -350,16 +355,21 @@ export async function resendVerification(req, res) {
     }
 
     const target = user || pending;
-    await createAndSendOtp(cleanEmail, target.fullName);
+    const mailResult = await createAndSendOtp(cleanEmail, target.fullName);
 
     if (pending) {
       pending.expiresAt = new Date(Date.now() + PENDING_REGISTRATION_EXPIRY_MS);
       await pending.save();
     }
 
-    return res.status(200).json({
+    const responseBody = {
       message: 'A new 6-digit verification code has been sent to your email.',
-    });
+    };
+    if (process.env.NODE_ENV !== 'production' && mailResult?.previewUrl) {
+      responseBody.previewUrl = mailResult.previewUrl;
+    }
+
+    return res.status(200).json(responseBody);
   } catch (error) {
     return res.status(error.status || 500).json({
       message: error.message || 'Failed to resend verification code.',
