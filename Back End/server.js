@@ -18,6 +18,8 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+app.set('trust proxy', 1);
+
 app.use(
   cors({
     origin(origin, callback) {
@@ -38,11 +40,32 @@ app.use(
 app.use(cookieParser());
 app.use(express.json({ limit: '1mb' }));
 
+let seedPromise = null;
+async function ensureDatabase(req, res, next) {
+  if (!process.env.MONGO_URI) {
+    return next();
+  }
+  try {
+    await connectDB();
+    if (!seedPromise) {
+      seedPromise = seedInitialData().catch((err) => {
+        seedPromise = null;
+        throw err;
+      });
+    }
+    await seedPromise;
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok', service: 'UniTrack API' });
 });
 
 app.use('/api', csrfProtection);
+app.use('/api', ensureDatabase);
 
 app.use('/api/users', userRoutes);
 app.use('/api/courses', courseRoutes);
@@ -60,7 +83,10 @@ async function startServer() {
   try {
     if (process.env.MONGO_URI) {
       await connectDB();
-      await seedInitialData();
+      if (!seedPromise) {
+        seedPromise = seedInitialData();
+      }
+      await seedPromise;
     }
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
@@ -71,4 +97,8 @@ async function startServer() {
   }
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;
