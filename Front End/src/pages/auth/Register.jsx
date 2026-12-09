@@ -261,10 +261,11 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
         accountType: formData.accountType,
       });
       setVerificationStep(true);
+      setVerificationCode('');
       setResendCooldown(60);
       setFeedback({
         type: 'success',
-        message: `We sent a 6-digit verification code to ${formData.email}. Please enter it below to activate your account.`,
+        message: `We sent a 6-digit verification code to ${formData.email}. Enter it below to verify your email and create your account.`,
       });
     } catch (error) {
       setFeedback({
@@ -278,8 +279,9 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
 
   const handleVerifySubmit = async (e) => {
     e.preventDefault();
-    if (!verificationCode.trim()) {
-      setFeedback({ type: 'error', message: 'Please enter the verification code.' });
+    const cleanCode = verificationCode.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setFeedback({ type: 'error', message: 'Please enter the 6-digit verification code.' });
       return;
     }
 
@@ -289,7 +291,7 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
     try {
       const data = await authApi.verifyEmail({
         email: formData.email,
-        code: verificationCode.trim(),
+        code: cleanCode,
       });
       if (data.pendingApproval) {
         setPendingApproval(true);
@@ -496,7 +498,7 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
                       placeholder="Enter 6-digit code"
                       className="text-input verify-code-input"
                       value={verificationCode}
-                      onChange={(e) => setVerificationCode(e.target.value)}
+                      onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     />
                   </div>
                   <span className="verify-hint">
@@ -522,10 +524,10 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
                   )}
                 </button>
 
-                <div style={{ marginTop: '0.85rem', textAlign: 'center' }}>
+                <div style={{ marginTop: '0.85rem', display: 'flex', justifyContent: 'center', gap: '1.25rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    className="inline-link-btn"
+                    className="switch-action-btn"
                     disabled={resendCooldown > 0 || resendLoading}
                     onClick={handleResendCode}
                   >
@@ -534,6 +536,18 @@ export default function Register({ onNavigateToLogin, onRegisterVerified }) {
                       : resendCooldown > 0
                       ? `Resend code in ${resendCooldown}s`
                       : 'Resend verification code'}
+                  </button>
+                  <button
+                    type="button"
+                    className="switch-action-btn"
+                    disabled={isLoading}
+                    onClick={() => {
+                      setVerificationStep(false);
+                      setVerificationCode('');
+                      setFeedback(null);
+                    }}
+                  >
+                    Edit details / change email
                   </button>
                 </div>
               </form>
