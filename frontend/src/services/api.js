@@ -1,11 +1,21 @@
 function normalizeApiBaseUrl(rawUrl) {
-  const trimmed = String(rawUrl || '').trim().replace(/\/+$/, '');
-  if (!trimmed) return '/api';
-  if (trimmed === '/api' || trimmed.endsWith('/api')) return trimmed;
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    return `${trimmed}/api`;
+  if (
+    typeof window !== 'undefined' &&
+    window.location.hostname === 'uni-track-app.vercel.app'
+  ) {
+    return '/api';
   }
-  return trimmed;
+  const cleaned = String(rawUrl || '')
+    .trim()
+    .replace(/^[~"'\s]+/, '')
+    .replace(/["'\s]+$/, '')
+    .replace(/\/+$/, '');
+  if (!cleaned) return '/api';
+  if (cleaned === '/api' || cleaned.endsWith('/api')) return cleaned;
+  if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
+    return `${cleaned}/api`;
+  }
+  return cleaned;
 }
 
 const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL);

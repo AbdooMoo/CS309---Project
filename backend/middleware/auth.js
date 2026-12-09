@@ -46,9 +46,16 @@ export function signAuthToken(user, rememberMe = true) {
 }
 
 function getCookieOptions(rememberMe = true) {
-  const isProd = process.env.NODE_ENV === 'production';
-  const secure = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : isProd;
-  const sameSite = process.env.COOKIE_SAMESITE || (secure ? 'none' : 'lax');
+  const isVercel = Boolean(process.env.VERCEL);
+  const isProd = process.env.NODE_ENV === 'production' || isVercel;
+  const secure = isVercel
+    ? true
+    : process.env.COOKIE_SECURE
+    ? process.env.COOKIE_SECURE === 'true'
+    : isProd;
+  const sameSite = isVercel
+    ? 'none'
+    : process.env.COOKIE_SAMESITE || (secure ? 'none' : 'lax');
   const options = {
     httpOnly: true,
     secure,
