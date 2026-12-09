@@ -110,8 +110,12 @@ describe('Password Utilities', () => {
 
 describe('Mailer Configuration', () => {
   it('reports unconfigured when SMTP env vars are missing and throws on send', async () => {
+    const prevHost = process.env.SMTP_HOST;
+    const prevService = process.env.SMTP_SERVICE;
     const prevUser = process.env.SMTP_USER;
     const prevPass = process.env.SMTP_PASS;
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_SERVICE;
     delete process.env.SMTP_USER;
     delete process.env.SMTP_PASS;
 
@@ -126,8 +130,50 @@ describe('Mailer Configuration', () => {
         /Email service is not configured/i
       );
     } finally {
+      if (prevHost !== undefined) process.env.SMTP_HOST = prevHost;
+      if (prevService !== undefined) process.env.SMTP_SERVICE = prevService;
       if (prevUser !== undefined) process.env.SMTP_USER = prevUser;
       if (prevPass !== undefined) process.env.SMTP_PASS = prevPass;
+    }
+  });
+
+  it('supports console dev mode, SMTP_SERVICE, and blocks ethereal in production', async () => {
+    const prevHost = process.env.SMTP_HOST;
+    const prevService = process.env.SMTP_SERVICE;
+    const prevUser = process.env.SMTP_USER;
+    const prevPass = process.env.SMTP_PASS;
+    const prevNodeEnv = process.env.NODE_ENV;
+
+    try {
+      process.env.NODE_ENV = 'development';
+      process.env.SMTP_HOST = 'console';
+      delete process.env.SMTP_SERVICE;
+      assert.equal(isEmailConfigured(), true);
+
+      const sent = await sendOtpEmail({ to: 'dev@science.cu.edu.eg', fullName: 'Dev User', otp: '112233' });
+      assert.equal(sent.mode, 'console');
+
+      process.env.SMTP_HOST = 'ethereal';
+      assert.equal(isEmailConfigured(), true);
+      process.env.NODE_ENV = 'production';
+      assert.equal(isEmailConfigured(), false);
+
+      delete process.env.SMTP_HOST;
+      process.env.SMTP_SERVICE = 'gmail';
+      process.env.SMTP_USER = 'bot@gmail.com';
+      process.env.SMTP_PASS = 'app-password';
+      assert.equal(isEmailConfigured(), true);
+    } finally {
+      if (prevHost === undefined) delete process.env.SMTP_HOST;
+      else process.env.SMTP_HOST = prevHost;
+      if (prevService === undefined) delete process.env.SMTP_SERVICE;
+      else process.env.SMTP_SERVICE = prevService;
+      if (prevUser === undefined) delete process.env.SMTP_USER;
+      else process.env.SMTP_USER = prevUser;
+      if (prevPass === undefined) delete process.env.SMTP_PASS;
+      else process.env.SMTP_PASS = prevPass;
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
     }
   });
 });
