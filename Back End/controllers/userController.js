@@ -6,6 +6,7 @@ import AttendanceRecord from '../models/AttendanceRecord.js';
 import Cart from '../models/Cart.js';
 import Favorite from '../models/Favorite.js';
 import OtpToken from '../models/OtpToken.js';
+import PendingRegistration from '../models/PendingRegistration.js';
 import PasswordResetToken from '../models/PasswordResetToken.js';
 import {
   hashPassword,
@@ -27,6 +28,7 @@ import {
 } from '../middleware/auth.js';
 
 const OTP_EXPIRY_MS = 10 * 60 * 1000;
+const PENDING_REGISTRATION_EXPIRY_MS = 30 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const RESET_TOKEN_EXPIRY_MS = 15 * 60 * 1000;
@@ -77,7 +79,7 @@ async function createAndSendOtp(email, fullName) {
 }
 
 export async function registerUser(req, res) {
-  let createdUser = null;
+  let createdPending = null;
   try {
     const {
       fullName,
@@ -115,11 +117,17 @@ export async function registerUser(req, res) {
       return res.status(409).json({ message: 'An account with this email already exists.' });
     }
 
+    if (!isEmailConfigured()) {
+      return res.status(503).json({
+        message: 'Email service is not configured. Unable to send verification code.',
+      });
+    }
+
     const assignedRole = requestedType === 'instructor' ? 'instructor' : 'student';
     const approvalStatus = assignedRole === 'instructor' ? 'Pending' : 'Approved';
     const hashedPassword = await hashPassword(password);
 
-    createdUser = await User.create({
+    const registrationPayload = {
       fullName: String(fullName).trim(),
       email: cleanEmail,
       password: hashedPassword,
@@ -140,21 +148,28 @@ export async function registerUser(req, res) {
             ? String(jobTitle).trim()
             : 'Faculty Instructor'
           : '',
-      isVerified: false,
-      status: 'Active',
-    });
+      expiresAt: new Date(Date.now() + PENDING_REGISTRATION_EXPIRY_MS),
+    };
 
-    await createAndSendOtp(cleanEmail, createdUser.fullName);
+    const existingPending = await PendingRegistration.findOne({ email: cleanEmail });
+    if (existingPending) {
+      Object.assign(existingPending, registrationPayload);
+      await existingPending.save();
+    } else {
+      createdPending = await PendingRegistration.create(registrationPayload);
+    }
+
+    await createAndSendOtp(cleanEmail, registrationPayload.fullName);
 
     return res.status(201).json({
-      message: 'Account created. Please check your email for the 6-digit verification code.',
+      message: 'Verification code sent. Please check your email to complete registration.',
       email: cleanEmail,
       role: assignedRole,
       approvalStatus,
     });
   } catch (error) {
-    if (createdUser?._id) {
-      await User.deleteOne({ _id: createdUser._id }).catch(() => {});
+    if (createdPending?._id) {
+      await PendingRegistration.deleteOne({ _id: createdPending._id }).catch(() => {});
     }
     return res.status(error.status || 500).json({
       message: error.message || 'Registration failed. Please try again.',
@@ -172,14 +187,24 @@ export async function verifyUserEmail(req, res) {
 
     const cleanEmail = String(email).toLowerCase().trim();
     const cleanCode = String(code).trim();
-    const user = await User.findOne({ email: cleanEmail });
+    const existingUser = await User.findOne({ email: cleanEmail });
 
-    if (!user) {
-      return res.status(404).json({ message: 'Account not found.' });
+    if (existingUser && existingUser.isVerified) {
+      return res.status(400).json({ message: 'Email is already verified. Please sign in.' });
     }
 
-    if (user.isVerified) {
-      return res.status(400).json({ message: 'Email is already verified. Please sign in.' });
+    let pending = null;
+    if (!existingUser) {
+      pending = await PendingRegistration.findOne({ email: cleanEmail }).select('+password');
+      if (!pending) {
+        return res.status(404).json({ message: 'No pending registration found for this email.' });
+      }
+      if (pending.expiresAt && pending.expiresAt.getTime() < Date.now()) {
+        await PendingRegistration.deleteOne({ _id: pending._id });
+        return res.status(400).json({
+          message: 'Registration session has expired. Please sign up again.',
+        });
+      }
     }
 
     const otpRecord = await OtpToken.findOne({ email: cleanEmail, usedAt: null }).sort({
@@ -227,8 +252,34 @@ export async function verifyUserEmail(req, res) {
     otpRecord.usedAt = new Date();
     await otpRecord.save();
 
-    user.isVerified = true;
-    await user.save();
+    let user = existingUser;
+    if (user) {
+      user.isVerified = true;
+      await user.save();
+    } else {
+      try {
+        user = await User.create({
+          fullName: pending.fullName,
+          email: pending.email,
+          password: pending.password,
+          role: pending.role,
+          approvalStatus: pending.approvalStatus,
+          universityId: pending.universityId,
+          department: pending.department,
+          academicYear: pending.academicYear,
+          phone: pending.phone,
+          jobTitle: pending.jobTitle,
+          isVerified: true,
+          status: 'Active',
+        });
+      } catch (createError) {
+        if (createError?.code === 11000) {
+          return res.status(409).json({ message: 'An account with this email already exists.' });
+        }
+        throw createError;
+      }
+      await PendingRegistration.deleteOne({ _id: pending._id });
+    }
 
     if (user.role === 'instructor' && user.approvalStatus === 'Pending') {
       return res.status(200).json({
@@ -268,12 +319,22 @@ export async function resendVerification(req, res) {
 
     const cleanEmail = String(email).toLowerCase().trim();
     const user = await User.findOne({ email: cleanEmail });
-    if (!user) {
-      return res.status(404).json({ message: 'No account found with this email address.' });
+    if (user && user.isVerified) {
+      return res.status(400).json({ message: 'Email is already verified. Please sign in.' });
     }
 
-    if (user.isVerified) {
-      return res.status(400).json({ message: 'Email is already verified. Please sign in.' });
+    let pending = null;
+    if (!user) {
+      pending = await PendingRegistration.findOne({ email: cleanEmail });
+      if (!pending) {
+        return res.status(404).json({ message: 'No pending registration found with this email address.' });
+      }
+      if (pending.expiresAt && pending.expiresAt.getTime() < Date.now()) {
+        await PendingRegistration.deleteOne({ _id: pending._id });
+        return res.status(400).json({
+          message: 'Registration session has expired. Please sign up again.',
+        });
+      }
     }
 
     const latestOtp = await OtpToken.findOne({ email: cleanEmail }).sort({ createdAt: -1 });
@@ -288,7 +349,13 @@ export async function resendVerification(req, res) {
       }
     }
 
-    await createAndSendOtp(cleanEmail, user.fullName);
+    const target = user || pending;
+    await createAndSendOtp(cleanEmail, target.fullName);
+
+    if (pending) {
+      pending.expiresAt = new Date(Date.now() + PENDING_REGISTRATION_EXPIRY_MS);
+      await pending.save();
+    }
 
     return res.status(200).json({
       message: 'A new 6-digit verification code has been sent to your email.',
@@ -312,6 +379,16 @@ export async function loginUser(req, res) {
     const user = await User.findOne({ email: cleanEmail }).select('+password');
 
     if (!user) {
+      const pending = await PendingRegistration.findOne({
+        email: cleanEmail,
+        expiresAt: { $gt: new Date() },
+      }).select('+password');
+      if (pending && (await verifyAndMigratePassword(pending, password))) {
+        return res.status(403).json({
+          message: 'Please verify your email address before signing in.',
+          requiresVerification: true,
+        });
+      }
       return res.status(401).json({ message: 'Invalid email or password.' });
     }
 
@@ -545,6 +622,8 @@ export async function createUserByAdmin(req, res) {
       status: status === 'Inactive' ? 'Inactive' : 'Active',
       isVerified: true,
     });
+
+    await PendingRegistration.deleteOne({ email: cleanEmail }).catch(() => {});
 
     return res.status(201).json(sanitizeUserDoc(created));
   } catch (error) {
