@@ -9,6 +9,7 @@ import InstructorDashboard from './pages/dashboards/instructor/InstructorDashboa
 import AdminDashboard from './pages/admin/AdminDashboard';
 import { useAuth, getHomePathForRole } from './context/AuthContext';
 import { useCart, normalizeCartCode } from './context/CartContext';
+import { useFavorites } from './context/FavoritesContext';
 import { coursesApi, sessionsApi, attendanceApi, usersApi } from './services/api';
 import { ArrowLeft, ArrowRight, BookOpen, LogOut } from 'lucide-react';
 import SignOutConfirmModal from './components/SignOutConfirmModal';
@@ -65,7 +66,15 @@ const FALLBACK_REPORT_COURSES = [
 function DestinationPage({ onLogout }) {
   const location = useLocation();
   const { user } = useAuth();
-  const { cartCodes, isInCart, toggleCartCourse, clearCart, cartBusyCode } = useCart();
+  const cart = useCart();
+  const favorites = useFavorites();
+  const isStudent = user?.role === 'student';
+  const activeCodes = isStudent ? favorites.favoriteCodes : cart.cartCodes;
+  const isSelectedCourse = isStudent ? favorites.isFavorite : cart.isInCart;
+  const toggleSelectedCourse = isStudent ? favorites.toggleFavoriteCourse : cart.toggleCartCourse;
+  const clearSelectedCourses = isStudent ? favorites.clearFavorites : cart.clearCart;
+  const busyCode = isStudent ? favorites.favoriteBusyCode : cart.cartBusyCode;
+  const listLabel = isStudent ? 'favorite courses' : 'report cart';
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [allCourses, setAllCourses] = useState(FALLBACK_REPORT_COURSES);
   const destination = destinations[location.pathname];
@@ -114,11 +123,11 @@ function DestinationPage({ onLogout }) {
   const Icon = destination.icon;
 
   const toggleReportCourse = (course) => {
-    toggleCartCourse(course);
+    toggleSelectedCourse(course);
   };
 
-  const selectedRows = allCourses.filter((c) => isInCart(c.code));
-  const extraCartRows = cartCodes
+  const selectedRows = allCourses.filter((c) => isSelectedCourse(c.code));
+  const extraCartRows = activeCodes
     .filter((code) => !allCourses.some((c) => normalizeCartCode(c.code) === code))
     .map((code) => ({ code, name: code, sessionsCount: 0, rate: '0%' }));
   const combinedSelectedRows = [...selectedRows, ...extraCartRows];
@@ -139,13 +148,13 @@ function DestinationPage({ onLogout }) {
           <div className="report-cart-summary">
             <div className="destination-selection">
               {combinedSelectedRows.length
-                ? `${combinedSelectedRows.length} course${combinedSelectedRows.length === 1 ? '' : 's'} in your report cart (saved to database).`
-                : 'Select one or more courses below to save to your report cart.'}
+                ? `${combinedSelectedRows.length} course${combinedSelectedRows.length === 1 ? '' : 's'} in your ${listLabel} (saved to database).`
+                : `Select one or more courses below to save to your ${listLabel}.`}
             </div>
             <div className="report-cart-pills">
               {allCourses.map((c) => {
-                const active = isInCart(c.code);
-                const isBusy = cartBusyCode === normalizeCartCode(c.code);
+                const active = isSelectedCourse(c.code);
+                const isBusy = busyCode === normalizeCartCode(c.code);
                 return (
                   <button
                     key={c.code}
@@ -193,10 +202,10 @@ function DestinationPage({ onLogout }) {
                   <button
                     type="button"
                     className="report-pill-btn"
-                    disabled={cartBusyCode === 'ALL'}
-                    onClick={clearCart}
+                    disabled={busyCode === 'ALL'}
+                    onClick={clearSelectedCourses}
                   >
-                    Clear Cart
+                    {isStudent ? 'Clear Favorites' : 'Clear Cart'}
                   </button>
                 </div>
               </div>

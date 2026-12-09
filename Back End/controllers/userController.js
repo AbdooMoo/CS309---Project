@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import Course from '../models/Course.js';
 import AttendanceRecord from '../models/AttendanceRecord.js';
 import Cart from '../models/Cart.js';
+import Favorite from '../models/Favorite.js';
 import OtpToken from '../models/OtpToken.js';
 import PasswordResetToken from '../models/PasswordResetToken.js';
 import {
@@ -728,7 +729,7 @@ export async function updateUserProfile(req, res) {
       updates.favoriteCourses = Array.from(
         new Set(
           updates.favoriteCourses
-            .map((code) => String(code || '').trim().toUpperCase())
+            .map((code) => String(code || '').replace(/\s+/g, '').toUpperCase())
             .filter(Boolean)
         )
       );
@@ -850,6 +851,10 @@ export async function unenrollUserCourse(req, res) {
 
     await clearPriorAbsences(user.universityId, courseCode);
     await user.save();
+    await Favorite.updateOne(
+      { ownerKey: `user:${user._id.toString()}` },
+      { $pull: { items: { courseCode: courseCode.replace(/\s+/g, '').toUpperCase() } } }
+    );
     await syncCourseEnrolledCount(courseCode);
     return res.status(200).json(sanitizeUserDoc(user));
   } catch (error) {
@@ -866,7 +871,10 @@ export async function deleteUser(req, res) {
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
-    await Cart.deleteMany({ ownerKey: `user:${user._id.toString()}` });
+    await Promise.all([
+      Cart.deleteMany({ ownerKey: `user:${user._id.toString()}` }),
+      Favorite.deleteMany({ ownerKey: `user:${user._id.toString()}` }),
+    ]);
     return res.status(200).json({ message: 'User deleted successfully.' });
   } catch (error) {
     return res.status(500).json({ message: error.message });

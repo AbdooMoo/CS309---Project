@@ -300,7 +300,7 @@ export const reviewsApi = {
     }),
 };
 
-function buildCartQuery(params = {}) {
+function buildOwnerQuery(params = {}) {
   const qs = new URLSearchParams();
   if (params.userId) qs.set('userId', params.userId);
   if (params.email) qs.set('email', params.email);
@@ -310,34 +310,39 @@ function buildCartQuery(params = {}) {
   return queryStr ? `?${queryStr}` : '';
 }
 
-export const cartApi = {
-  get: (params = {}) => apiRequest(`/cart${buildCartQuery(params)}`),
-  toggle: (payload) =>
-    apiRequest('/cart/toggle', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  addItem: (payload) =>
-    apiRequest('/cart/items', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  removeItem: (courseCode, params = {}) =>
-    apiRequest(`/cart/items/${encodeURIComponent(courseCode)}${buildCartQuery(params)}`, {
-      method: 'DELETE',
-    }),
-  replace: (payload) =>
-    apiRequest('/cart', {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    }),
-  clear: (params = {}) =>
-    apiRequest(`/cart${buildCartQuery(params)}`, {
-      method: 'DELETE',
-    }),
-  merge: (payload) =>
-    apiRequest('/cart/merge', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-};
+function createCourseListApi(basePath) {
+  return {
+    get: (params = {}) => apiRequest(`${basePath}${buildOwnerQuery(params)}`),
+    toggle: (payload) =>
+      apiRequest(`${basePath}/toggle`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    addItem: (payload) =>
+      apiRequest(`${basePath}/items`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    removeItem: (courseCode, params = {}) =>
+      apiRequest(`${basePath}/items/${encodeURIComponent(courseCode)}${buildOwnerQuery(params)}`, {
+        method: 'DELETE',
+      }),
+    replace: (payload) =>
+      apiRequest(basePath, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    clear: (params = {}) =>
+      apiRequest(`${basePath}${buildOwnerQuery(params)}`, {
+        method: 'DELETE',
+      }),
+    merge: (payload) =>
+      apiRequest(`${basePath}/merge`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+  };
+}
+
+export const cartApi = createCourseListApi('/cart');
+export const favoritesApi = createCourseListApi('/favorites');

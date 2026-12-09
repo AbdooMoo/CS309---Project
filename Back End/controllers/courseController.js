@@ -1,5 +1,6 @@
 import Course from '../models/Course.js';
 import Cart from '../models/Cart.js';
+import Favorite from '../models/Favorite.js';
 import User from '../models/User.js';
 
 export async function getCourses(req, res) {
@@ -106,6 +107,7 @@ export async function deleteCourse(req, res) {
     if (cleanCode) {
       await Promise.all([
         Cart.updateMany({}, { $pull: { items: { courseCode: cleanCode } } }),
+        Favorite.updateMany({}, { $pull: { items: { courseCode: cleanCode } } }),
         User.updateMany(
           {},
           {

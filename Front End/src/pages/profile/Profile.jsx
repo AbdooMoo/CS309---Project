@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   LayoutDashboard,
   CreditCard,
@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useCart, normalizeCartCode } from '../../context/CartContext';
+import { useFavorites, normalizeFavoriteCode } from '../../context/FavoritesContext';
 import { authApi, coursesApi, sessionsApi, attendanceApi, reviewsApi, usersApi } from '../../services/api';
 import SignOutConfirmModal from '../../components/SignOutConfirmModal';
 import Pagination, { usePagination } from '../../components/Pagination';
@@ -198,9 +198,17 @@ function requestBrowserLocationAccess() {
 
 export default function Profile({ onNavigateHome, onLogout }) {
   const { user, logout, updateUser } = useAuth();
-  const { cartCodes, cartCount, isInCart, toggleCartCourse, clearCart, cartBusyCode } = useCart();
+  const {
+    favoriteCodes,
+    favoriteCount,
+    isFavorite,
+    toggleFavoriteCourse,
+    clearFavorites,
+    refreshFavorites,
+    favoriteBusyCode,
+    favoriteError,
+  } = useFavorites();
   const [searchParams, setSearchParams] = useSearchParams();
-  const favSavingRef = useRef(false);
   const [activeView, setActiveView] = useState('dashboard');
   const [photoPreview, setPhotoPreview] = useState(user?.profilePicture || null);
   const [photoUploading, setPhotoUploading] = useState(false);
@@ -227,9 +235,6 @@ export default function Profile({ onNavigateHome, onLogout }) {
   const [searchActivityResults, setSearchActivityResults] = useState(null);
   const [searchingCourses, setSearchingCourses] = useState(false);
   const [courseSearchError, setCourseSearchError] = useState('');
-  const [favoriteCourses, setFavoriteCourses] = useState(() =>
-    Array.isArray(user?.favoriteCourses) ? user.favoriteCourses : []
-  );
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [reviewCourse, setReviewCourse] = useState('');
   const [userRating, setUserRating] = useState(0);
@@ -303,19 +308,10 @@ export default function Profile({ onNavigateHome, onLogout }) {
         const prevCodes = Array.isArray(user?.enrolledCourses) ? user.enrolledCourses : [];
         const nextDates = freshUser.enrollmentDates || {};
         const prevDates = user?.enrollmentDates || {};
-        const nextFavs = Array.isArray(freshUser.favoriteCourses) ? freshUser.favoriteCourses : [];
-        const prevFavs = Array.isArray(user?.favoriteCourses) ? user.favoriteCourses : [];
-        if (!favSavingRef.current) {
-          setFavoriteCourses((prev) =>
-            JSON.stringify(prev) === JSON.stringify(nextFavs) ? prev : nextFavs
-          );
-        }
         if (
-          !favSavingRef.current &&
-          (freshUser._id !== user?._id ||
-            JSON.stringify(nextCodes) !== JSON.stringify(prevCodes) ||
-            JSON.stringify(nextDates) !== JSON.stringify(prevDates) ||
-            JSON.stringify(nextFavs) !== JSON.stringify(prevFavs))
+          freshUser._id !== user?._id ||
+          JSON.stringify(nextCodes) !== JSON.stringify(prevCodes) ||
+          JSON.stringify(nextDates) !== JSON.stringify(prevDates)
         ) {
           updateUser(freshUser);
         }
@@ -468,9 +464,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
         : await usersApi.enrollCourse(user._id || 'pending', courseCode, userMeta);
       updateUser(updated);
       if (isCurrentlyEnrolled) {
-        setFavoriteCourses((prev) =>
-          prev.filter((c) => String(c).toUpperCase() !== String(courseCode).toUpperCase())
-        );
+        await refreshFavorites();
       }
       setEnrollFeedback(
         isCurrentlyEnrolled
@@ -690,45 +684,11 @@ export default function Profile({ onNavigateHome, onLogout }) {
     performQrCheckIn({ sessionId: targetSession._id, qrToken: targetSession.qrToken });
   };
 
-  const saveFavoriteCourses = async (nextList) => {
-    const previousList = favoriteCourses;
-    setFavoriteCourses(nextList);
-    if (!user?._id && !user?.email) return;
-    favSavingRef.current = true;
-    try {
-      const updated = await usersApi.update(user._id || 'pending', {
-        favoriteCourses: nextList,
-        email: user?.email,
-        universityId: user?.universityId,
-      });
-      if (updated) {
-        updateUser(updated);
-      }
-    } catch (error) {
-      setFavoriteCourses(previousList);
-      setEnrollFeedback(error?.message || 'Failed to update favorite courses in database.');
-    } finally {
-      favSavingRef.current = false;
-    }
-  };
-
-  const toggleFavoriteCourse = (courseCode) => {
-    const code = String(courseCode || '').trim().toUpperCase();
-    if (!code) return;
-    const exists = favoriteCourses.some((c) => String(c).toUpperCase() === code);
-    const nextList = exists
-      ? favoriteCourses.filter((c) => String(c).toUpperCase() !== code)
-      : [...favoriteCourses, code];
-    if (nextList.length === 0) {
+  useEffect(() => {
+    if (favoriteCount === 0 && showFavoritesOnly) {
       setShowFavoritesOnly(false);
     }
-    saveFavoriteCourses(nextList);
-  };
-
-  const clearFavoriteCourses = () => {
-    setShowFavoritesOnly(false);
-    saveFavoriteCourses([]);
-  };
+  }, [favoriteCount, showFavoritesOnly]);
 
   const submitReview = async () => {
     if (!userRating || !userComment.trim() || submittingReview) return;
@@ -1332,23 +1292,24 @@ export default function Profile({ onNavigateHome, onLogout }) {
                 <span className="sd-view-count">{coursesList.length} Registered Subjects</span>
               </div>
 
-              {enrollFeedback && (
+              {(enrollFeedback || favoriteError) && (
                 <div className="sd-enroll-feedback" role="status">
-                  {enrollFeedback}
+                  {enrollFeedback || favoriteError}
                 </div>
               )}
 
               <div className="sd-cart-bar">
                 <div className="sd-cart-info">
-                  <strong>Favorite Courses ({favoriteCourses.length})</strong>
-                  {favoriteCourses.length > 0 ? (
+                  <strong>Favorite Courses ({favoriteCount})</strong>
+                  {favoriteCount > 0 ? (
                     <div className="sd-fav-pills">
-                      {favoriteCourses.map((code) => (
+                      {favoriteCodes.map((code) => (
                         <span key={code} className="sd-fav-pill">
                           <span>{code}</span>
                           <button
                             type="button"
                             className="sd-fav-pill-remove"
+                            disabled={favoriteBusyCode === code}
                             onClick={() => toggleFavoriteCourse(code)}
                             aria-label={`Remove ${code} from favorite courses`}
                           >
@@ -1358,74 +1319,29 @@ export default function Profile({ onNavigateHome, onLogout }) {
                       ))}
                     </div>
                   ) : (
-                    <span>Mark your registered courses as favorites for quick access</span>
+                    <span>Mark courses as favorites for quick access and reports (synced with database)</span>
                   )}
                 </div>
                 <div className="sd-fav-actions">
                   <button
                     type="button"
                     className={`sd-checkin-btn${showFavoritesOnly ? ' is-filtering' : ''}`}
-                    disabled={favoriteCourses.length === 0}
+                    disabled={favoriteCount === 0}
                     onClick={() => setShowFavoritesOnly((prev) => !prev)}
                   >
                     {showFavoritesOnly ? 'Show All Courses' : 'Show Favorites Only'}
                   </button>
-                  {favoriteCourses.length > 0 && (
+                  {favoriteCount > 0 && (
                     <button
                       type="button"
                       className="sd-course-drop-btn"
-                      onClick={clearFavoriteCourses}
+                      disabled={favoriteBusyCode === 'ALL'}
+                      onClick={() => {
+                        setShowFavoritesOnly(false);
+                        clearFavorites();
+                      }}
                     >
                       Clear
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="sd-cart-bar">
-                <div className="sd-cart-info">
-                  <strong>Report Cart ({cartCount})</strong>
-                  {cartCount > 0 ? (
-                    <div className="sd-fav-pills">
-                      {cartCodes.map((code) => (
-                        <span key={code} className="sd-fav-pill">
-                          <span>{code}</span>
-                          <button
-                            type="button"
-                            className="sd-fav-pill-remove"
-                            disabled={cartBusyCode === code}
-                            onClick={() => toggleCartCourse(code)}
-                            aria-label={`Remove ${code} from report cart`}
-                          >
-                            &times;
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <span>Add courses to your report cart (synced with database)</span>
-                  )}
-                </div>
-                <div className="sd-fav-actions">
-                  <Link
-                    to="/reports-builder"
-                    className={`sd-checkin-btn${cartCount === 0 ? ' is-disabled' : ''}`}
-                    style={{ textDecoration: 'none' }}
-                    aria-disabled={cartCount === 0}
-                    onClick={(event) => {
-                      if (cartCount === 0) event.preventDefault();
-                    }}
-                  >
-                    Open Report Builder ({cartCount})
-                  </Link>
-                  {cartCount > 0 && (
-                    <button
-                      type="button"
-                      className="sd-course-drop-btn"
-                      disabled={cartBusyCode === 'ALL'}
-                      onClick={clearCart}
-                    >
-                      Clear Cart
                     </button>
                   )}
                 </div>
@@ -1441,17 +1357,9 @@ export default function Profile({ onNavigateHome, onLogout }) {
               ) : (
                 <div className="sd-courses-grid">
                   {coursesList
-                    .filter(
-                      (course) =>
-                        !showFavoritesOnly ||
-                        favoriteCourses.some(
-                          (c) => String(c).toUpperCase() === String(course.code).toUpperCase()
-                        )
-                    )
+                    .filter((course) => !showFavoritesOnly || isFavorite(course.code))
                     .map((course) => {
-                    const isFavorite = favoriteCourses.some(
-                      (c) => String(c).toUpperCase() === String(course.code).toUpperCase()
-                    );
+                    const favorited = isFavorite(course.code);
                     const isBusy = enrollBusyCode === course.code;
                     return (
                     <article key={course.code} className="sd-course-card">
@@ -1495,18 +1403,11 @@ export default function Profile({ onNavigateHome, onLogout }) {
                         </button>
                         <button
                           type="button"
-                          className={`sd-cart-toggle-btn${isFavorite ? ' in-cart' : ''}`}
-                          onClick={() => toggleFavoriteCourse(course.code)}
+                          className={`sd-cart-toggle-btn${favorited ? ' in-cart' : ''}`}
+                          disabled={favoriteBusyCode === normalizeFavoriteCode(course.code)}
+                          onClick={() => toggleFavoriteCourse(course)}
                         >
-                          {isFavorite ? '\u2605 Favorited' : '\u2606 Add to Favorites'}
-                        </button>
-                        <button
-                          type="button"
-                          className={`sd-cart-toggle-btn${isInCart(course.code) ? ' in-cart' : ''}`}
-                          disabled={cartBusyCode === normalizeCartCode(course.code)}
-                          onClick={() => toggleCartCourse(course)}
-                        >
-                          {isInCart(course.code) ? '\u2713 In Cart' : '+ Add to Cart'}
+                          {favorited ? '\u2605 Favorited' : '\u2606 Add to Favorites'}
                         </button>
                         <button
                           type="button"
@@ -1535,6 +1436,7 @@ export default function Profile({ onNavigateHome, onLogout }) {
                     {paginatedCatalogCourses.map((course) => {
                       const isEnrolled = enrolledCourseSet.has(String(course.code || '').trim().toUpperCase());
                       const isBusy = enrollBusyCode === course.code;
+                      const favorited = isFavorite(course.code);
                       return (
                         <article key={course.code} className={`sd-catalog-card${isEnrolled ? ' is-enrolled' : ''}`}>
                           <div className="sd-catalog-head">
@@ -1568,11 +1470,11 @@ export default function Profile({ onNavigateHome, onLogout }) {
                             </button>
                             <button
                               type="button"
-                              className={`sd-cart-toggle-btn${isInCart(course.code) ? ' in-cart' : ''}`}
-                              disabled={cartBusyCode === normalizeCartCode(course.code)}
-                              onClick={() => toggleCartCourse(course)}
+                              className={`sd-cart-toggle-btn${favorited ? ' in-cart' : ''}`}
+                              disabled={favoriteBusyCode === normalizeFavoriteCode(course.code)}
+                              onClick={() => toggleFavoriteCourse(course)}
                             >
-                              {isInCart(course.code) ? '\u2713 In Cart' : '+ Add to Cart'}
+                              {favorited ? '\u2605 Favorited' : '\u2606 Add to Favorites'}
                             </button>
                           </div>
                         </article>
