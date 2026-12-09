@@ -27,7 +27,11 @@ export function getAllowedOrigins() {
     .map((o) => o.trim())
     .filter(Boolean);
   const frontendUrl = String(process.env.FRONTEND_URL || '').trim();
-  const defaults = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+  const defaults = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'https://uni-track-app.vercel.app',
+  ];
   return Array.from(new Set([...configured, ...(frontendUrl ? [frontendUrl] : []), ...defaults]));
 }
 
